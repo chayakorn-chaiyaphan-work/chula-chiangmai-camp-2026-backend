@@ -1,0 +1,28 @@
+package models
+
+import "github.com/google/uuid"
+
+const (
+	RoleParticipant = "participant"
+	RoleStaff       = "staff"
+	RoleAdmin       = "admin"
+
+	BuddyScopeParticipant = "participant"
+	BuddyScopeStaff       = "staff"
+)
+
+type Principal struct {
+	UserID         uuid.UUID
+	Role           string
+	SessionVersion int32
+}
+
+type TokenClaims struct {
+	UserID         uuid.UUID
+	SessionVersion int32
+}
+
+type AuditContext struct {
+	RequestID string
+	IPAddress string
+}

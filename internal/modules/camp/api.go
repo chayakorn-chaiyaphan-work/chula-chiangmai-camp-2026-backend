@@ -42,9 +42,12 @@ func (api *API) handle(fn action) fiber.Handler {
 		}
 		defer tx.Rollback(ctx)
 		r := &request{c, ctx, tx, p}
-		var suspended bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND suspended)", p.UserID).Scan(&suspended); err != nil {
+		var suspended, closed bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND suspended),closed_at IS NOT NULL FROM camp_settings", p.UserID).Scan(&suspended, &closed); err != nil {
 			return response.Internal(err)
+		}
+		if closed && p.Role != "admin" {
+			return response.NewError(403, "CAMP_CLOSED", "camp is closed", nil)
 		}
 		if suspended {
 			return response.Forbidden("account suspended")

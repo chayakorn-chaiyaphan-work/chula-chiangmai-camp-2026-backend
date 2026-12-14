@@ -3,6 +3,9 @@ package camp
 import "github.com/gofiber/fiber/v3"
 
 func (api *API) Register(user, admin fiber.Router) {
+	admin.Get("/settings", api.handle(settings))
+	admin.Patch("/settings", api.handle(settings))
+	admin.Post("/camp/close", api.handle(settings))
 	admin.Get("/reports/:type", api.handle(reports))
 	admin.Post("/view-as", api.handle(api.viewAs))
 	admin.Delete("/view-as", api.handle(api.viewAs))

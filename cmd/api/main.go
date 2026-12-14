@@ -110,9 +110,6 @@ func main() {
 	authenticated.Post("/register", participantHandler.Register)
 	authenticated.Get("/activities", activityHandler.List)
 	authenticated.Post("/activities/:id/check-in", activityHandler.CheckIn)
-	staffRoutes := authenticated.Group("/staff", appmiddleware.RequireStaff)
-	staffRoutes.Get("/profiles", staffProfileHandler.List)
-	staffRoutes.Get("/directory", staffProfileHandler.Directory)
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
 	campAPI := camp.API{Pool: pool}

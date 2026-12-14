@@ -31,7 +31,7 @@ func posts(r *request) (any, error) {
 	id := r.id()
 	sent := false
 	if id != "" {
-		if err := r.tx.QueryRow(r.ctx, "SELECT content,delivery IN ('sent','pending') FROM camp_posts WHERE id=$1 FOR UPDATE", id).Scan(&b, &sent); err != nil {
+		if err := r.tx.QueryRow(r.ctx, "SELECT content,delivery='sent' FROM camp_posts WHERE id=$1 FOR UPDATE", id).Scan(&b, &sent); err != nil {
 			return nil, err
 		}
 	}
@@ -56,7 +56,13 @@ func posts(r *request) (any, error) {
 	if published && b.SendLine && !sent {
 		err := r.exec(`WITH queued AS (INSERT INTO line_outbox(post,message,recipients)
  SELECT a.id,$2,ARRAY(SELECT u.line_user_id FROM camp_people p JOIN users u ON u.id=p.user_id WHERE u.is_active AND NOT p.suspended AND `+audience+` ORDER BY u.id)
- FROM camp_posts a WHERE a.id=$1 RETURNING recipients) UPDATE camp_posts SET delivery='pending',recipient_count=cardinality(queued.recipients) FROM queued WHERE id=$1`, id, b.Title+"\n"+b.Message)
+ FROM camp_posts a WHERE a.id=$1
+ ON CONFLICT(post) DO UPDATE SET recipients=excluded.recipients,message=excluded.message
+ WHERE line_outbox.attempts=0
+ RETURNING recipients) UPDATE camp_posts SET delivery='pending',recipient_count=cardinality(queued.recipients) FROM queued WHERE id=$1`, id, b.Title+"\n"+b.Message)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, response.Conflict("DELIVERY_STARTED", "cannot modify an attempted delivery", nil)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -95,19 +101,29 @@ func (api *API) deliver(ctx context.Context, line sender) error {
 	var id, msg string
 	var recipients []string
 	var attempts int
-	err = tx.QueryRow(ctx, `SELECT post::text,message,recipients,attempts FROM camp_posts a JOIN line_outbox o ON a.id=o.post WHERE due<=now() ORDER BY due LIMIT 1 FOR UPDATE OF a,o SKIP LOCKED`).Scan(&id, &msg, &recipients, &attempts)
+	err = tx.QueryRow(ctx, `SELECT post::text,message,ARRAY(
+ SELECT u.line_user_id FROM camp_people p JOIN users u ON u.id=p.user_id
+ WHERE u.line_user_id=ANY(o.recipients) AND u.is_active AND NOT p.suspended AND p.purged_at IS NULL
+ AND `+audience+` ORDER BY u.id),attempts
+ FROM camp_posts a JOIN line_outbox o ON a.id=o.post WHERE due<=now() ORDER BY due LIMIT 1 FOR UPDATE OF a,o SKIP LOCKED`).Scan(&id, &msg, &recipients, &attempts)
 	if err != nil {
 		return err
 	}
-	sendErr := line.SendText(ctx, recipients, msg, id)
+	var sendErr error
+	if len(recipients) > 0 {
+		sendErr = line.SendText(ctx, recipients, msg, id)
+	}
 	if sendErr != nil && attempts < 2 {
 		_, err = tx.Exec(ctx, "UPDATE line_outbox SET attempts=attempts+1,due=now()+interval '1 minute' WHERE post=$1", id)
 	} else {
 		status := "sent"
+		if len(recipients) == 0 {
+			status = "none"
+		}
 		if sendErr != nil {
 			status = "failed"
 		}
-		_, err = tx.Exec(ctx, "WITH done AS (DELETE FROM line_outbox WHERE post=$1) UPDATE camp_posts SET delivery=$2 WHERE id=$1", id, status)
+		_, err = tx.Exec(ctx, "WITH done AS (DELETE FROM line_outbox WHERE post=$1) UPDATE camp_posts SET delivery=$2,recipient_count=$3 WHERE id=$1", id, status, len(recipients))
 	}
 	if err != nil {
 		return err

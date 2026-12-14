@@ -62,8 +62,10 @@ type profileInput struct {
 
 func editPerson(r *request) (any, error) {
 	kind := "participant"
+	allowed := columns("participants")
 	if strings.Contains(r.Route().Path, "/staff/") {
 		kind = "staff"
+		allowed = columns("staff")
 	}
 	if r.Method() == "POST" {
 		code, err := r.newCode(false, nil)
@@ -77,7 +79,10 @@ func editPerson(r *request) (any, error) {
 		return nil, err
 	}
 	for key, val := range fields {
-		if !slices.Contains(columns(kind+"s"), key) || key == "code" || key == "groupCode" || key == "departments" {
+		if !slices.Contains(allowed, key) || key == "code" || key == "groupCode" || key == "departments" {
+			return nil, invalid(key)
+		}
+		if key == "dietType" && val != "none" && val != "halal" && val != "vegetarian" && val != "jay" {
 			return nil, invalid(key)
 		}
 		if key == "academicYear" {

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/models"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/auth"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -13,7 +15,11 @@ import (
 	"net/http"
 )
 
-type API struct{ Pool *pgxpool.Pool }
+type API struct {
+	Pool    *pgxpool.Pool
+	Tokens  *auth.TokenManager
+	Cookies *session.CookieManager
+}
 type request struct {
 	fiber.Ctx
 	ctx context.Context

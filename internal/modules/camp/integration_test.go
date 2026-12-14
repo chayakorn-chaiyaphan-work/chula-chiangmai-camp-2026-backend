@@ -75,7 +75,7 @@ func setup(t *testing.T) *fixture {
 	f.exec(`INSERT INTO camp_people(kind,code,profile,group_id) VALUES('participant','CC-AAAAA','{"nickname":"Tester","phone":"private"}',$1)`, f.group)
 	user := f.app.Group("", middleware.Authenticate(f.tokens, store.New(pool)))
 	admin := user.Group("/admin", middleware.RequireAdmin)
-	api := API{Pool: pool}
+	api := API{Pool: pool, Tokens: f.tokens, Cookies: session.NewCookieManager(false)}
 	api.Register(user, admin)
 	return f
 }

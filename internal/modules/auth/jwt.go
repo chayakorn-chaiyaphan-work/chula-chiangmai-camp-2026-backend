@@ -29,10 +29,24 @@ func NewTokenManager(secret []byte, duration time.Duration) *TokenManager {
 }
 
 func (m *TokenManager) Issue(userID uuid.UUID, sessionVersion int32) (string, time.Time, error) {
+	return m.issue(userID, sessionVersion, nil, time.Now().UTC().Add(m.duration))
+}
+
+func (m *TokenManager) SwitchView(raw string, target *uuid.UUID) (string, time.Time, error) {
+	actor, err := m.Parse(raw)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	until := actor.ExpiresAt
+	if target != nil && time.Until(until) > 30*time.Minute {
+		until = time.Now().UTC().Add(30 * time.Minute)
+	}
+	return m.issue(actor.UserID, actor.SessionVersion, target, until)
+}
+func (m *TokenManager) issue(userID uuid.UUID, sessionVersion int32, target *uuid.UUID, expiresAt time.Time) (string, time.Time, error) {
 	now := time.Now().UTC()
-	expiresAt := now.Add(m.duration)
 	claims := jwtClaims{
-		SessionVersion: sessionVersion,
+		ViewAs: target, SessionVersion: sessionVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    tokenIssuer,
 			Subject:   userID.String(),
@@ -62,5 +76,5 @@ func (m *TokenManager) Parse(raw string) (models.TokenClaims, error) {
 	if err != nil {
 		return models.TokenClaims{}, errors.New("invalid JWT subject")
 	}
-	return models.TokenClaims{ViewAs: claims.ViewAs, UserID: userID, SessionVersion: claims.SessionVersion}, nil
+	return models.TokenClaims{ViewAs: claims.ViewAs, ExpiresAt: claims.ExpiresAt.Time, UserID: userID, SessionVersion: claims.SessionVersion}, nil
 }

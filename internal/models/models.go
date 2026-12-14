@@ -1,6 +1,9 @@
 package models
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+	"time"
+)
 
 const (
 	RoleParticipant = "participant"
@@ -16,6 +19,7 @@ type Principal struct {
 }
 
 type TokenClaims struct {
+	ExpiresAt      time.Time
 	ViewAs         *uuid.UUID
 	UserID         uuid.UUID
 	SessionVersion int32

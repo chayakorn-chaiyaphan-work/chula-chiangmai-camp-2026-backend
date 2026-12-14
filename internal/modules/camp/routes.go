@@ -3,6 +3,10 @@ package camp
 import "github.com/gofiber/fiber/v3"
 
 func (api *API) Register(user, admin fiber.Router) {
+	admin.Get("/reports/:type", api.handle(reports))
+	admin.Post("/view-as", api.handle(api.viewAs))
+	admin.Delete("/view-as", api.handle(api.viewAs))
+	admin.Get("/audit", api.handle(auditLog))
 	admin.Get("/groups", api.handle(groups))
 	admin.Post("/groups", api.handle(groups))
 	admin.Get("/groups/:id", api.handle(groups))

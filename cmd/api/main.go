@@ -104,7 +104,7 @@ func main() {
 	authenticated.Post("/activities/:id/check-in", activityHandler.CheckIn)
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
-	campAPI := camp.API{Pool: pool}
+	campAPI := camp.API{Pool: pool, Tokens: tokenManager, Cookies: cookieManager}
 	campAPI.Register(authenticated, adminRoutes)
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	defer stopQueue()

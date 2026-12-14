@@ -80,7 +80,7 @@ func main() {
 	app.Use(helmet.New(headerConfig))
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.CORSAllowedOrigins,
-		AllowMethods:     []string{fiber.MethodGet, fiber.MethodPost, fiber.MethodPatch, fiber.MethodOptions},
+		AllowMethods:     []string{fiber.MethodGet, fiber.MethodPost, fiber.MethodPut, fiber.MethodPatch, fiber.MethodOptions, fiber.MethodDelete},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "X-Request-ID"},
 		ExposeHeaders:    []string{appmiddleware.RequestIDHeader},
 		AllowCredentials: true,

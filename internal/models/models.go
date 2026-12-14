@@ -12,12 +12,14 @@ const (
 )
 
 type Principal struct {
+	ActorID        uuid.UUID
 	UserID         uuid.UUID
 	Role           string
 	SessionVersion int32
 }
 
 type TokenClaims struct {
+	ViewAs         *uuid.UUID
 	UserID         uuid.UUID
 	SessionVersion int32
 }

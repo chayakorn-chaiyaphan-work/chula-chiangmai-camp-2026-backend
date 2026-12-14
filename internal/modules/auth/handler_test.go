@@ -14,6 +14,8 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
 )
@@ -21,13 +23,45 @@ import (
 type fakeHandlerService struct {
 	loginResult LoginResult
 	loginErr    error
+	loggedOut   uuid.UUID
 }
 
 func (f *fakeHandlerService) Login(context.Context, string) (LoginResult, error) {
 	return f.loginResult, f.loginErr
 }
 
-func (f *fakeHandlerService) Logout(context.Context, uuid.UUID) error { return nil }
+func (f *fakeHandlerService) Logout(_ context.Context, id uuid.UUID) error {
+	f.loggedOut = id
+	return nil
+}
+
+type sessionUser struct{ user store.User }
+
+func (u sessionUser) GetUserByID(context.Context, uuid.UUID) (store.User, error) { return u.user, nil }
+
+func TestLogoutContract(t *testing.T) {
+	service := &fakeHandlerService{}
+	handler := NewHandler(service, session.NewCookieManager(true))
+	tokens := NewTokenManager([]byte("test signing key"), time.Hour)
+	id := uuid.New()
+	token, _, err := tokens.Issue(id, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := fiber.New(fiber.Config{ErrorHandler: response.ErrorHandler})
+	app.Post("/auth/logout", middleware.Authenticate(tokens, sessionUser{store.User{ID: id, IsActive: true, SessionVersion: 1}}), handler.Logout)
+	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
+	res, err := app.Test(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || len(body) != 0 || res.StatusCode != 204 || service.loggedOut != id || len(res.Cookies()) != 1 || res.Cookies()[0].Value != "" {
+		t.Fatalf("logout: status=%d body=%s error=%v", res.StatusCode, body, err)
+	}
+}
 
 func TestLineLoginSetsHTTPOnlyCookieWithoutReturningToken(t *testing.T) {
 	secretToken := "secret-session-token"
@@ -56,6 +90,13 @@ func TestLineLoginSetsHTTPOnlyCookieWithoutReturningToken(t *testing.T) {
 	responseBody, err := io.ReadAll(result.Body)
 	if err != nil {
 		t.Fatalf("read response: %v", err)
+	}
+	var envelope struct {
+		Meta struct{ ServerTime time.Time }
+		Data LoginResult
+	}
+	if err := json.Unmarshal(responseBody, &envelope); err != nil || envelope.Meta.ServerTime.IsZero() || envelope.Data.User.ID != service.loginResult.User.ID {
+		t.Fatalf("login envelope: %s", responseBody)
 	}
 	for _, forbidden := range []string{secretToken, "accessToken", "sessionToken", "tokenType"} {
 		if strings.Contains(string(responseBody), forbidden) {

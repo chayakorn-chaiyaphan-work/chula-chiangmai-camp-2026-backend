@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -46,8 +47,60 @@ func Authenticate(tokens tokenParser, users userReader) fiber.Handler {
 			return response.Unauthorized("invalid or expired session")
 		}
 		c.Set(fiber.HeaderCacheControl, "no-store")
-		c.Locals(principalKey, &models.Principal{UserID: user.ID, Role: user.Role, SessionVersion: user.SessionVersion})
+		actorID := user.ID
+		if claims.ViewAs != nil {
+			if user.Role != models.RoleAdmin {
+				return response.Forbidden("admin role required")
+			}
+			exit := c.Method() == fiber.MethodDelete && c.Path() == "/admin/view-as"
+			if !exit {
+				if c.Method() != fiber.MethodGet {
+					return response.NewError(fiber.StatusForbidden, "READ_ONLY_IMPERSONATION", "view-as is read-only", nil)
+				}
+				user, err = users.GetUserByID(c.Context(), *claims.ViewAs)
+				if errors.Is(err, pgx.ErrNoRows) || (err == nil && !user.IsActive) {
+					return response.Forbidden("view-as target unavailable")
+				}
+				if err != nil {
+					return response.Internal(fmt.Errorf("load view-as target: %w", err))
+				}
+			}
+		}
+		c.Locals(principalKey, &models.Principal{ActorID: actorID, UserID: user.ID, Role: user.Role, SessionVersion: user.SessionVersion})
 		return c.Next()
+	}
+}
+
+func AuditContext(c fiber.Ctx) models.AuditContext {
+	return models.AuditContext{RequestID: GetRequestID(c), IPAddress: c.IP()}
+}
+
+type departmentReader interface {
+	ListStaffRolesByUserID(context.Context, uuid.UUID) ([]store.ListStaffRolesByUserIDRow, error)
+}
+
+// RequireDepartment accepts any listed department for the effective staff user.
+func RequireDepartment(users departmentReader, codes ...string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		principal, ok := PrincipalFrom(c)
+		if !ok {
+			return response.Unauthorized("authentication required")
+		}
+		if principal.Role == models.RoleAdmin {
+			return c.Next()
+		}
+		if principal.Role == models.RoleStaff {
+			roles, err := users.ListStaffRolesByUserID(c.Context(), principal.UserID)
+			if err != nil {
+				return response.Internal(fmt.Errorf("load departments: %w", err))
+			}
+			for _, role := range roles {
+				if slices.Contains(codes, role.DepartmentCode) {
+					return c.Next()
+				}
+			}
+		}
+		return response.Forbidden("department access required")
 	}
 }
 

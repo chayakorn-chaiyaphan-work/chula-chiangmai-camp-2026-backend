@@ -2,6 +2,7 @@ package response
 
 import (
 	"errors"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -28,11 +29,11 @@ func NewError(status int, code, message string, cause error) *APIError {
 }
 
 func Validation(details any) *APIError {
-	return &APIError{Status: fiber.StatusBadRequest, Code: "VALIDATION_ERROR", Message: "invalid request", Details: details}
+	return &APIError{Status: fiber.StatusUnprocessableEntity, Code: "VALIDATION_FAILED", Message: "invalid request", Details: details}
 }
 
 func Unauthorized(message string) *APIError {
-	return NewError(fiber.StatusUnauthorized, "UNAUTHORIZED", message, nil)
+	return NewError(fiber.StatusUnauthorized, "UNAUTHENTICATED", message, nil)
 }
 
 func Forbidden(message string) *APIError {
@@ -59,8 +60,26 @@ func Upstream(code, message string, cause error) *APIError {
 	return NewError(fiber.StatusBadGateway, code, message, cause)
 }
 
+type clockKey struct{}
+
+// WithClock supplies the server clock for this app without changing global state.
+func WithClock(now func() time.Time) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		c.Locals(clockKey{}, now)
+		return c.Next()
+	}
+}
+
+func ServerTime(c fiber.Ctx) time.Time {
+	now, ok := c.Locals(clockKey{}).(func() time.Time)
+	if !ok {
+		now = time.Now
+	}
+	return now().UTC()
+}
+
 func JSON(c fiber.Ctx, status int, data any) error {
-	return c.Status(status).JSON(fiber.Map{"data": data})
+	return c.Status(status).JSON(fiber.Map{"data": data, "meta": fiber.Map{"serverTime": ServerTime(c)}})
 }
 
 func ErrorHandler(c fiber.Ctx, err error) error {
@@ -79,6 +98,9 @@ func ErrorHandler(c fiber.Ctx, err error) error {
 
 	var fiberErr *fiber.Error
 	if errors.As(err, &fiberErr) {
+		if fiberErr.Code == fiber.StatusNotFound {
+			return ErrorHandler(c, NotFound("NOT_FOUND", "resource not found"))
+		}
 		return c.Status(fiberErr.Code).JSON(fiber.Map{"error": fiber.Map{
 			"code":      "HTTP_ERROR",
 			"message":   fiberErr.Message,

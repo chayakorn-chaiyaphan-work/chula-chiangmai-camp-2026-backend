@@ -2,9 +2,11 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
@@ -18,6 +20,72 @@ import (
 type fakeTokenParser struct {
 	claims models.TokenClaims
 	err    error
+}
+
+type previewUsers struct{ admin, target uuid.UUID }
+
+func (u previewUsers) GetUserByID(_ context.Context, id uuid.UUID) (store.User, error) {
+	role := models.RoleStaff
+	if id == u.admin {
+		role = models.RoleAdmin
+	}
+	return store.User{ID: id, Role: role, IsActive: true, SessionVersion: 1}, nil
+}
+
+func (u previewUsers) ListStaffRolesByUserID(_ context.Context, id uuid.UUID) ([]store.ListStaffRolesByUserIDRow, error) {
+	if id != u.target {
+		return nil, nil
+	}
+	return []store.ListStaffRolesByUserIDRow{{DepartmentCode: "WELFARE"}, {DepartmentCode: "GROUP"}}, nil
+}
+
+func TestViewAsScope(t *testing.T) {
+	users := previewUsers{uuid.New(), uuid.New()}
+	app := fiber.New(fiber.Config{ErrorHandler: response.ErrorHandler})
+	app.Use(response.WithClock(func() time.Time { return time.Unix(0, 0) }))
+	app.Use(Authenticate(fakeTokenParser{claims: models.TokenClaims{UserID: users.admin, SessionVersion: 1, ViewAs: &users.target}}, users))
+	show := func(c fiber.Ctx) error {
+		p, _ := PrincipalFrom(c)
+		return response.JSON(c, 200, p.UserID == users.target && p.ActorID == users.admin)
+	}
+	app.Get("/mentor", RequireDepartment(users, "GROUP"), show)
+	app.Get("/manage", RequireDepartment(users, "ACTIVITY"), show)
+	app.Get("/admin", RequireAdmin, show)
+	app.Post("/write", show)
+	app.Delete("/admin/view-as", RequireAdmin, func(c fiber.Ctx) error { return c.SendStatus(204) })
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		code         string
+	}{
+		{"GET", "/mentor", 200, ""}, {"GET", "/manage", 403, "FORBIDDEN"}, {"GET", "/admin", 403, "FORBIDDEN"},
+		{"POST", "/write", 403, "READ_ONLY_IMPERSONATION"}, {"DELETE", "/admin/view-as", 204, ""},
+	} {
+		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: "session"})
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != tc.status {
+			t.Fatalf("%s: got %d", tc.path, res.StatusCode)
+		}
+		if tc.status == 204 {
+			continue
+		}
+		var body struct {
+			Data  bool
+			Meta  struct{ ServerTime string }
+			Error struct{ Code string }
+		}
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Error.Code != tc.code || (tc.status == 200 && (!body.Data || body.Meta.ServerTime != "1970-01-01T00:00:00Z")) {
+			t.Fatalf("%s: %+v", tc.path, body)
+		}
+	}
 }
 
 func (f fakeTokenParser) Parse(string) (models.TokenClaims, error) { return f.claims, f.err }

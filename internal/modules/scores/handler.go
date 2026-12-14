@@ -8,7 +8,6 @@ import (
 
 	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/models"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 )
 
@@ -70,7 +69,7 @@ func (h *Handler) Add(c fiber.Ctx) error {
 	event, err := h.service.Add(c.Context(), principal.UserID, store.CreateScoreEventParams{
 		GroupID: groupID, Points: request.Points, Reason: request.Reason, ActivityID: activityID,
 		CreatedBy: principal.UserID, ReversalOf: reversalOf,
-	}, models.AuditContext{RequestID: middleware.GetRequestID(c), IPAddress: c.IP()})
+	}, middleware.AuditContext(c))
 	if err != nil {
 		return err
 	}

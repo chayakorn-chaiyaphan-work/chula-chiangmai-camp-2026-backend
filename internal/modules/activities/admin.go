@@ -116,7 +116,7 @@ func (h *AdminHandler) Create(c fiber.Ctx) error {
 	if validationErr != nil {
 		return validationErr
 	}
-	activity, err := h.service.Create(c.Context(), principal.UserID, input, activityAuditContext(c))
+	activity, err := h.service.Create(c.Context(), principal.UserID, input, middleware.AuditContext(c))
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (h *AdminHandler) Update(c fiber.Ctx) error {
 	if validationErr != nil {
 		return validationErr
 	}
-	activity, err := h.service.Update(c.Context(), principal.UserID, id, input, activityAuditContext(c))
+	activity, err := h.service.Update(c.Context(), principal.UserID, id, input, middleware.AuditContext(c))
 	if err != nil {
 		return err
 	}
@@ -172,8 +172,4 @@ func decodeActivityInput(c fiber.Ctx) (ActivityInput, error) {
 		return ActivityInput{}, response.Validation(fields)
 	}
 	return input, nil
-}
-
-func activityAuditContext(c fiber.Ctx) models.AuditContext {
-	return models.AuditContext{RequestID: middleware.GetRequestID(c), IPAddress: c.IP()}
 }

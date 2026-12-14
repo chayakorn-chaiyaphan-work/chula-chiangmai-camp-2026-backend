@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/models"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 )
 
@@ -63,7 +62,7 @@ func (h *Handler) Create(c fiber.Ctx) error {
 	if len(fields) > 0 {
 		return response.Validation(fields)
 	}
-	group, err := h.service.Create(c.Context(), principal.UserID, CreateInput(request), auditContext(c))
+	group, err := h.service.Create(c.Context(), principal.UserID, CreateInput(request), middleware.AuditContext(c))
 	if err != nil {
 		return err
 	}
@@ -99,13 +98,9 @@ func (h *Handler) Assign(c fiber.Ctx) error {
 		seen[id] = struct{}{}
 		userIDs = append(userIDs, id)
 	}
-	members, err := h.service.Assign(c.Context(), principal.UserID, groupID, userIDs, auditContext(c))
+	members, err := h.service.Assign(c.Context(), principal.UserID, groupID, userIDs, middleware.AuditContext(c))
 	if err != nil {
 		return err
 	}
 	return response.JSON(c, fiber.StatusOK, members)
-}
-
-func auditContext(c fiber.Ctx) models.AuditContext {
-	return models.AuditContext{RequestID: middleware.GetRequestID(c), IPAddress: c.IP()}
 }

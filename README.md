@@ -130,12 +130,12 @@ fetch("https://YOUR_API_HOST/me", {
 
 Bearer authentication is intentionally not supported. Cross-origin frontend requests require an exact origin in `CORS_ALLOWED_ORIGINS`; wildcard origins are rejected. State-changing browser requests are also checked against the configured origin allowlist.
 
-Errors have a stable envelope:
+Successful JSON responses include `data` and `meta.serverTime` (RFC3339 UTC). Logout returns HTTP 204 with an empty body. Missing or invalid sessions return HTTP 401 with `UNAUTHENTICATED`. Validation failures return HTTP 422 with field details.
 
 ```json
 {
   "error": {
-    "code": "VALIDATION_ERROR",
+    "code": "VALIDATION_FAILED",
     "message": "invalid request",
     "requestId": "...",
     "details": {}

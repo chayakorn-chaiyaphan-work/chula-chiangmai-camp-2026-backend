@@ -14,7 +14,8 @@ import (
 const tokenIssuer = "chula-chiangmai-camp-api"
 
 type jwtClaims struct {
-	SessionVersion int32 `json:"sv"`
+	ViewAs         *uuid.UUID `json:"viewAs,omitempty"`
+	SessionVersion int32      `json:"sv"`
 	jwt.RegisteredClaims
 }
 
@@ -61,5 +62,5 @@ func (m *TokenManager) Parse(raw string) (models.TokenClaims, error) {
 	if err != nil {
 		return models.TokenClaims{}, errors.New("invalid JWT subject")
 	}
-	return models.TokenClaims{UserID: userID, SessionVersion: claims.SessionVersion}, nil
+	return models.TokenClaims{ViewAs: claims.ViewAs, UserID: userID, SessionVersion: claims.SessionVersion}, nil
 }

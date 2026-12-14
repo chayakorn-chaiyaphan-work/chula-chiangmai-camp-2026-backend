@@ -182,7 +182,7 @@ func (h *AnnouncementHandler) Publish(c fiber.Ctx) error {
 	}
 	result, err := h.service.Publish(c.Context(), principal.UserID, AnnouncementInput{
 		Title: request.Title, Message: request.Message, Audience: request.Audience, TargetGroupID: targetGroupID,
-	}, models.AuditContext{RequestID: middleware.GetRequestID(c), IPAddress: c.IP()})
+	}, middleware.AuditContext(c))
 	if err != nil {
 		return err
 	}

@@ -34,8 +34,8 @@ func TestDecodeActivityInputValidatesTimeRangeAndStatus(t *testing.T) {
 		t.Fatalf("app.Test() error = %v", err)
 	}
 	defer result.Body.Close()
-	if result.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", result.StatusCode)
+	if result.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", result.StatusCode)
 	}
 
 	var envelope struct {

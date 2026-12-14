@@ -40,6 +40,11 @@ func special(r *request) (any, error) {
 		where += ` AND a.opened_at IS NOT NULL AND (SELECT (settings#>>'{features,specialActivities}')::boolean FROM camp_settings)`
 		fields += `||jsonb_build_object('mySubmission',(SELECT ` + submissionFields + submissionFrom + ` WHERE b.activity_id=a.id AND b.group_id=(SELECT group_id FROM camp_people WHERE user_id=$1) ORDER BY b.created_at DESC LIMIT 1))`
 	} else {
+		if r.Role == "staff" && !manage {
+			where += ` AND (a.opened_at IS NOT NULL OR EXISTS(
+				SELECT FROM camp_people WHERE user_id=$1 AND kind='staff'
+				AND 'ACTIVITY'=ANY(departments) AND NOT suspended AND purged_at IS NULL))`
+		}
 		fields += `||jsonb_build_object('submittedGroups',(SELECT count(distinct group_id) FROM submissions WHERE activity_id=a.id),'totalGroups',(SELECT count(*) FROM groups))`
 		where += " AND $1::uuid IS NOT NULL"
 	}
@@ -93,6 +98,7 @@ func changeSpecial(r *request) (any, error) {
 		err = r.exec("UPDATE special_activities SET closes_at=closes_at+make_interval(mins=>$2) WHERE id=$1 AND opened_at IS NOT NULL", id, body.Minutes)
 	default:
 		before := input
+		before.Evidence = slices.Clone(input.Evidence)
 		if err := response.DecodeJSON(r, &input); err != nil {
 			return nil, err
 		}

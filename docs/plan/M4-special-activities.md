@@ -15,20 +15,20 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /special-activities` · 203–214
-- [ ] `GET /special-activities/{id}` · 215–232
-- [ ] `POST /special-activities/{id}/submissions` · 233–261
-- [ ] `GET /staff/special-activities` · 440–457
-- [ ] `POST /staff/special-activities` · 458–476
-- [ ] `PATCH /staff/special-activities/{id}` · 477–499
-- [ ] `POST /staff/special-activities/{id}/open` · 500–518
-- [ ] `POST /staff/special-activities/{id}/close` · 519–600
-- [ ] `GET /admin/submissions` · 631–648
-- [ ] `GET /admin/submissions/{id}` · 649–665
-- [ ] `POST /admin/submissions/{id}/approve` · 666–684
-- [ ] `POST /admin/submissions/{id}/reject` · 685–709
-- [ ] `POST /admin/submissions/{id}/allow-resubmit` · 710–726
-- [ ] `GET /admin/special-activities` · 1119–1137
-- [ ] `PATCH /admin/special-activities/{id}` · 1138–1160
-- [ ] `DELETE /admin/special-activities/{id}` · 1161–1178
-- [ ] `POST /admin/special-activities/{id}/extend` · 1179–1203
+- [x] `GET /special-activities` · 203–214
+- [x] `GET /special-activities/{id}` · 215–232
+- [x] `POST /special-activities/{id}/submissions` · 233–261
+- [x] `GET /staff/special-activities` · 440–457
+- [x] `POST /staff/special-activities` · 458–476
+- [x] `PATCH /staff/special-activities/{id}` · 477–499
+- [x] `POST /staff/special-activities/{id}/open` · 500–518
+- [x] `POST /staff/special-activities/{id}/close` · 519–600
+- [x] `GET /admin/submissions` · 631–648
+- [x] `GET /admin/submissions/{id}` · 649–665
+- [x] `POST /admin/submissions/{id}/approve` · 666–684
+- [x] `POST /admin/submissions/{id}/reject` · 685–709
+- [x] `POST /admin/submissions/{id}/allow-resubmit` · 710–726
+- [x] `GET /admin/special-activities` · 1119–1137
+- [x] `PATCH /admin/special-activities/{id}` · 1138–1160
+- [x] `DELETE /admin/special-activities/{id}` · 1161–1178
+- [x] `POST /admin/special-activities/{id}/extend` · 1179–1203

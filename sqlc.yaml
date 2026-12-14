@@ -6,6 +6,15 @@ sql:
       - "migrations/000001_init.up.sql"
       - "migrations/000002_staff_profiles.up.sql"
       - "migrations/000003_unified_camp_profiles_and_activity_checkins.up.sql"
+      - "migrations/000004_roster.up.sql"
+      - "migrations/000005_links.up.sql"
+      - "migrations/000006_participant.up.sql"
+      - "migrations/000007_special.up.sql"
+      - "migrations/000008_scores.up.sql"
+      - "migrations/000009_attendance.up.sql"
+      - "migrations/000010_schedule.up.sql"
+      - "migrations/000011_push.up.sql"
+      - "migrations/000012_accounts.up.sql"
     gen:
       go:
         package: "store"

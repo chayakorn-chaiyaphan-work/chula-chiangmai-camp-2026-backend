@@ -34,7 +34,7 @@ func editResult(r *request) (any, error) {
 }
 func reveal(r *request) (any, error) {
 	var b struct{ RevealAt *time.Time }
-	if strings.HasSuffix(r.Path(), "/now") {
+	if strings.HasSuffix(r.Route().Path, "/now") {
 		now := response.ServerTime(r)
 		b.RevealAt = &now
 	} else if err := response.DecodeJSON(r, &b); err != nil {

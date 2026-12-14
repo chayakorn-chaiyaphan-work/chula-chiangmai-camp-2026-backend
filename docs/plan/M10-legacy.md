@@ -1,0 +1,6 @@
+# M10. Retire legacy APIs and reconcile migrations
+
+- [ ] Remove `POST /register` after import/linking works for existing users. Remove Buddy routes and any remaining implementation or documentation. Remove `GET /activities` and self check-in `POST /activities/:id/check-in` after the schedule and Admin attendance are integrated. Replace `/groups/me/profiles`, `/profiles/:id`, `/staff/profiles`, and `/staff/directory` with the new scoped routes and remove expired compatibility paths after checking callers.
+- [ ] Coordinate legacy `POST /admin/scores`, `POST /admin/groups/assign`, and `PUT /admin/staff/:id/profile` with the frontend. The handoff allows some compatibility routes. If any remain during transition, use the same locks, authorization, and audit rules as the new routes.
+- [ ] Review `migrations/000002_staff_profiles.up.sql`, which already drops `buddy_pairs` in the working tree. Check whether it has been applied before changing migration history. Keep API retirement separate from destructive schema/data work, and confirm the production migration path and data treatment before executing it.
+- **Accept when** the frontend uses the v2 routes, old routes no longer used are absent, and fresh and upgrade migrations preserve data still needed.

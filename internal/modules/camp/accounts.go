@@ -28,7 +28,7 @@ func groups(r *request) (any, error) {
 	}
 	switch r.Method() {
 	case "POST":
-		if strings.HasSuffix(r.Path(), "/move") {
+		if strings.HasSuffix(r.Route().Path, "/move") {
 			return object{}, r.exec("UPDATE camp_people SET group_id=$1 WHERE id=$2 AND kind='participant'", b.GroupID, r.id())
 		}
 		if strings.TrimSpace(b.Name) == "" || strings.TrimSpace(b.Code) == "" {
@@ -62,7 +62,7 @@ type profileInput struct {
 
 func editPerson(r *request) (any, error) {
 	kind := "participant"
-	if strings.Contains(r.Path(), "/staff/") {
+	if strings.Contains(r.Route().Path, "/staff/") {
 		kind = "staff"
 	}
 	if r.Method() == "POST" {
@@ -95,9 +95,14 @@ func accounts(r *request) (any, error) {
 		return r.list(`SELECT jsonb_build_object('id',coalesce(p.user_id,p.id),'name',p.full_name,'role',coalesce(u.role,cp.account_role,p.kind),'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END,'lineLinked',p.user_id IS NOT NULL,'lineDisplayName',u.display_name,'suspended',p.suspended)
  FROM people_status p JOIN camp_people cp ON cp.id=p.id LEFT JOIN users u ON u.id=p.user_id LEFT JOIN groups g ON g.id=p.group_id `+strings.Replace(personFilter, "NOT p.suspended", "true", 1)+`AND CASE $5::text WHEN 'admin' THEN coalesce(u.role,cp.account_role)='admin' WHEN 'unlinked' THEN p.user_id IS NULL WHEN 'suspended' THEN p.suspended ELSE true END ORDER BY p.full_name`, r.Query("type", "all"), "", r.Query("department"), r.Query("q"), r.Query("filter"))
 	}
-	if strings.HasSuffix(r.Path(), "/unlink-line") {
+	if strings.HasSuffix(r.Route().Path, "/unlink-line") {
 		if r.id() == r.UserID.String() {
 			return nil, invalid("userId")
+		}
+		// The original users_role_change_guard requires legacy membership removal.
+		// The roster keeps its current group for the next link.
+		if err := r.exec("DELETE FROM group_members WHERE user_id=$1 AND EXISTS(SELECT FROM camp_people WHERE user_id=$1)", r.id()); err != nil {
+			return nil, err
 		}
 		err := r.exec(`WITH detached AS (UPDATE camp_people SET user_id=NULL,linked_at=NULL WHERE user_id=$1 RETURNING id) UPDATE users SET session_version=session_version+1,is_active=false,line_user_id='detached:'||id::text WHERE id=$1 AND EXISTS(SELECT FROM detached)`, r.id())
 		return object{}, err

@@ -16,12 +16,10 @@ import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database"
 	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
 	appmiddleware "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/activities"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/auth"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/camp"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/liffdev"
 	linemodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/line"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/participants"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
 )
@@ -51,8 +49,6 @@ func main() {
 
 	authService := auth.NewService(queries, lineClient, tokenManager)
 	authHandler := auth.NewHandler(authService, cookieManager)
-	participantHandler := participants.NewHandler(queries)
-	activityHandler := activities.NewHandler(queries)
 	webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
 
 	app := fiber.New(fiber.Config{
@@ -99,9 +95,6 @@ func main() {
 	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, queries))
 	authenticated.Use(trustedOrigin)
 	authenticated.Post("/auth/logout", authHandler.Logout)
-	authenticated.Post("/register", participantHandler.Register)
-	authenticated.Get("/activities", activityHandler.List)
-	authenticated.Post("/activities/:id/check-in", activityHandler.CheckIn)
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
 	campAPI := camp.API{Pool: pool, Tokens: tokenManager, Cookies: cookieManager}

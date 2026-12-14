@@ -1,6 +1,6 @@
 # Chula Chiang Mai Camp 2026 Backend
 
-Production-oriented Go Fiber API for camp registration, LINE LIFF authentication, groups, scores, Buddy/Budder pairing, activities, and LINE announcements.
+Production-oriented Go Fiber API for camp registration, LINE LIFF authentication, groups, scores, staff work profiles, activities, and LINE announcements.
 
 ## Stack
 
@@ -21,7 +21,7 @@ Production-oriented Go Fiber API for camp registration, LINE LIFF authentication
 
 ## Configuration
 
-Copy `.env.example` to a local `.env` file and load the values into the process environment. The API intentionally does not load `.env` files itself.
+Copy `.env.example` to `.env` for local development. Both the API and migration command load `.env` from the current working directory when it exists. Values already set in the process environment take precedence. In deployed environments, provide configuration through the platform environment; a `.env` file is optional.
 
 | Variable | Description |
 |---|---|
@@ -39,7 +39,7 @@ All variables except `LINE_LIFF_ID` are required. Percent-encode reserved charac
 
 ## Local Setup
 
-Create a PostgreSQL database, load the environment variables, then run:
+Create a PostgreSQL database, copy `.env.example` to `.env`, fill in the local values, then run from the backend directory:
 
 ```powershell
 go run ./cmd/migrate up
@@ -87,111 +87,26 @@ Recipients must also add the LINE Official Account as a friend. A successful Mes
 
 ## API
 
-Public routes:
+Use the [task index](FIGMA_BACKEND_PLAN.md) for feature ownership and the [frontend reference](docs/design/API_REFERENCE.md) for requested payloads. The backend mounts paths at the root. Configure the browser proxy to strip /api, forward cookies and preserve Origin. Use credentials on authenticated requests.
 
-- `GET /health`
-- `POST /line/webhook`
-- `POST /auth/line`
+- Public entry points include GET /health, POST /line/webhook and POST /auth/line. POST /auth/logout ends a session.
+- Call GET /me after login. Unlinked participants use POST /link/preview and POST /link/confirm before accessing camp data.
+- Staff access depends on the authenticated role and roster departments. GROUP mentors and ACTIVITY staff have additional scoped operations. Existing staff accounts migrate with their assignments. Imported staff codes do not grant a LINE account staff privileges.
+- Admin attendance replaces self check-in. Use /schedule for staff and /admin/activities for activity management. Legacy registration, directory, group assignment and score write aliases are retired.
 
-Authenticated routes:
+### Import a roster
 
-- `POST /auth/logout`
-- `GET /me`
-- `POST /register` (`participant` only)
-- `GET /groups/me`
-- `GET /scoreboard`
-- `GET /buddy/me`
-- `GET /activities`
-- `GET /announcements`
+Create groups first. Download GET /admin/imports/template?type=participants, fill the first worksheet without changing headers, and send multipart fields file and type to POST /admin/imports/preview. Supported types are participants, staff and faculty_results. Review errors and counts before POST /admin/imports/{importId}/commit with the same admin session. Previews expire after one day. Store code exports securely.
 
-Admin-only routes:
+### Operations
 
-- `GET /admin/users`
-- `GET /admin/groups`
-- `POST /admin/groups`
-- `POST /admin/groups/assign`
-- `GET /admin/scores`
-- `POST /admin/scores`
-- `GET /admin/buddy/generations`
-- `POST /admin/buddy/generate`
-- `GET /admin/activities`
-- `POST /admin/activities`
-- `PATCH /admin/activities/:id`
-- `GET /admin/announcements`
-- `POST /admin/announcements`
+Evidence images currently use private PostgreSQL storage behind GET /evidence/:id. Include these bytes in capacity and backup estimates. Camp closure restricts access and retains records. Automatic deletion is disabled pending a retention decision.
 
-Authenticated browser requests must include credentials so the browser can send the session cookie:
-
-```javascript
-fetch("https://YOUR_API_HOST/me", {
-  credentials: "include"
-});
-```
-
-Bearer authentication is intentionally not supported. Cross-origin frontend requests require an exact origin in `CORS_ALLOWED_ORIGINS`; wildcard origins are rejected. State-changing browser requests are also checked against the configured origin allowlist.
-
-Successful JSON responses include `data` and `meta.serverTime` (RFC3339 UTC). Logout returns HTTP 204 with an empty body. Missing or invalid sessions return HTTP 401 with `UNAUTHENTICATED`. Validation failures return HTTP 422 with field details.
-
-```json
-{
-  "error": {
-    "code": "VALIDATION_FAILED",
-    "message": "invalid request",
-    "requestId": "...",
-    "details": {}
-  }
-}
-```
-
-## Roles, Departments, and Groups
-
-Authorization comes from `users.role`: `participant`, `staff`, or `admin`. Every `/admin/*` endpoint requires `admin`; `staff` does not inherit admin access.
-
-`staff_roles` stores camp responsibilities. A staff/admin user can join a group only through a department whose `can_join_group` value is true. Participants must have an active registration. A user can belong to only one group.
-
-After the first administrator signs in through LIFF, bootstrap the role in Supabase SQL Editor:
-
-```sql
-UPDATE users
-SET role = 'admin'
-WHERE id = 'USER_ID_RETURNED_BY_GET_ME';
-```
-
-Create departments and staff assignments through SQL during initial setup:
-
-```sql
-INSERT INTO departments (code, name, can_join_group)
-VALUES ('GROUP_MENTOR', 'Group mentors', TRUE);
-
-INSERT INTO staff_roles (user_id, department_id, position)
-SELECT u.id, d.id, 'mentor'
-FROM users u
-JOIN departments d ON d.code = 'GROUP_MENTOR'
-WHERE u.id = 'USER_ID_RETURNED_BY_GET_ME'
-  AND u.role IN ('staff', 'admin');
-```
-
-Role and staff-role changes made through SQL are recorded by database audit triggers. Never place a raw LINE user ID in a migration.
-
-## Score and Buddy Rules
-
-Scores are append-only `score_events`; corrections use a new compensating event. The scoreboard is calculated from `SUM(points)`.
-
-Buddy generation accepts either:
-
-```json
-{ "scope": "participant" }
-```
-
-or:
-
-```json
-{ "scope": "staff" }
-```
-
-Participants are paired only with participants. Staff and admins share a separate pool. Pairs contain two users, with one trio at the end when the pool size is odd. Previous generations remain as history.
+Run the [verification steps](docs/plan/verify.md) against a disposable PostgreSQL database. Never point integration tests at production.
 
 ## Migrations
+
+Check the target migration version and back up existing data before upgrading. Migration 000002 drops buddy_pairs. Obtain approval for that data loss before applying it to an existing environment. Migration 000004 copies registered participants and existing staff into camp_people. New camp writes use this roster. Rolling back the schema may discard later writes.
 
 Apply migrations before releasing a new API revision:
 

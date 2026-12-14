@@ -6,7 +6,7 @@ Frame 4.11 and 4.13–4.14. Extend `internal/modules/activities` using the M7 sc
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /admin/activities` · 1044–1061 · existing
-- [ ] `POST /admin/activities` · 1062–1078 · existing
-- [ ] `PATCH /admin/activities/{id}` · 1079–1101 · existing
-- [ ] `DELETE /admin/activities/{id}` · 1102–1118
+- [x] `GET /admin/activities` · 1044–1061 · existing
+- [x] `POST /admin/activities` · 1062–1078 · existing
+- [x] `PATCH /admin/activities/{id}` · 1079–1101 · existing
+- [x] `DELETE /admin/activities/{id}` · 1102–1118

@@ -28,7 +28,7 @@ const specialState = `CASE WHEN a.opened_at IS NULL THEN 'draft' WHEN a.closes_a
 const specialFields = `a.content||jsonb_build_object('id',a.id,'status',` + specialState + `,'openedAt',a.opened_at,'closesAt',a.closes_at,'createdBy',jsonb_build_object('id',a.owner_id,'name',u.display_name))`
 
 func special(r *request) (any, error) {
-	manage := strings.HasPrefix(r.Path(), "/staff/") || strings.HasPrefix(r.Path(), "/admin/")
+	manage := strings.HasPrefix(r.Route().Path, "/staff/") || strings.HasPrefix(r.Route().Path, "/admin/")
 	if manage {
 		if err := r.department("ACTIVITY"); err != nil {
 			return nil, err
@@ -78,14 +78,14 @@ func changeSpecial(r *request) (any, error) {
 	switch {
 	case r.Method() == "DELETE":
 		return r.noContent(r.exec("UPDATE special_activities SET deleted_at=now() WHERE id=$1", id))
-	case strings.HasSuffix(r.Path(), "/open"):
+	case strings.HasSuffix(r.Route().Path, "/open"):
 		if opened {
 			return nil, response.Conflict("ACTIVITY_NOT_OPEN", "already opened", nil)
 		}
 		err = r.exec(`UPDATE special_activities SET opened_at=now(),closes_at=now()+make_interval(mins=>$2) WHERE id=$1`, id, input.Duration)
-	case strings.HasSuffix(r.Path(), "/close"):
+	case strings.HasSuffix(r.Route().Path, "/close"):
 		err = r.exec("UPDATE special_activities SET closes_at=now() WHERE id=$1 AND closes_at>now()", id)
-	case strings.HasSuffix(r.Path(), "/extend"):
+	case strings.HasSuffix(r.Route().Path, "/extend"):
 		var body struct{ Minutes int }
 		if response.DecodeJSON(r, &body) != nil || body.Minutes < 1 {
 			return nil, invalid("minutes")

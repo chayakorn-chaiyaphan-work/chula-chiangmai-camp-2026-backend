@@ -13,8 +13,8 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /me/faculty-results` · 158–171
-- [ ] `GET /admin/faculty-results` · 968–987
-- [ ] `PUT /admin/faculty-results/{participantId}` · 988–1011
-- [ ] `PUT /admin/faculty-reveal` · 1012–1031
-- [ ] `POST /admin/faculty-reveal/now` · 1032–1043
+- [x] `GET /me/faculty-results` · 158–171
+- [x] `GET /admin/faculty-results` · 968–987
+- [x] `PUT /admin/faculty-results/{participantId}` · 988–1011
+- [x] `PUT /admin/faculty-reveal` · 1012–1031
+- [x] `POST /admin/faculty-reveal/now` · 1032–1043

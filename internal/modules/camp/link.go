@@ -63,7 +63,7 @@ func link(r *request) (any, error) {
 		}
 		return nil, response.NotFound("CODE_NOT_FOUND", "unknown code")
 	}
-	if r.Path() == "/link/preview" {
+	if r.Route().Path == "/link/preview" {
 		return info, nil
 	}
 	if err = r.exec("UPDATE camp_people SET user_id=$1,linked_at=now() WHERE code=$2 AND user_id IS NULL", r.UserID, code); err != nil {

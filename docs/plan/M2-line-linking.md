@@ -14,6 +14,6 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /me` · 89–100 · existing
-- [ ] `POST /link/preview` · 101–123
-- [ ] `POST /link/confirm` · 124–157
+- [x] `GET /me` · 89–100 · existing
+- [x] `POST /link/preview` · 101–123
+- [x] `POST /link/confirm` · 124–157

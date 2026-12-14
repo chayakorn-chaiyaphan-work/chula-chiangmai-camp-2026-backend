@@ -14,9 +14,9 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /staff/home` · 299–310
-- [ ] `GET /schedule` · 311–328
-- [ ] `GET /staff/my-group/participants` · 329–347
-- [ ] `GET /directory` · 348–369
-- [ ] `GET /directory/participants/{id}` · 370–388
-- [ ] `GET /directory/staff/{id}` · 389–406
+- [x] `GET /staff/home` · 299–310
+- [x] `GET /schedule` · 311–328
+- [x] `GET /staff/my-group/participants` · 329–347
+- [x] `GET /directory` · 348–369
+- [x] `GET /directory/participants/{id}` · 370–388
+- [x] `GET /directory/staff/{id}` · 389–406

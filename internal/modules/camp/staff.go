@@ -12,7 +12,7 @@ func schedule(r *request) (any, error) {
 	if r.Role == "participant" {
 		return nil, response.Forbidden("staff required")
 	}
-	return r.list(mainQuery+` WHERE ($1::boolean OR a.status='published') AND ($2::text='' OR coalesce(d.camp_day,1)::text=$2) ORDER BY a.starts_at`, strings.HasPrefix(r.Path(), "/admin/"), r.Query("day"))
+	return r.list(mainQuery+` WHERE ($1::boolean OR a.status='published') AND ($2::text='' OR coalesce(d.camp_day,1)::text=$2) ORDER BY a.starts_at`, strings.HasPrefix(r.Route().Path, "/admin/"), r.Query("day"))
 }
 func staffHome(r *request) (any, error) {
 	if r.Role == "participant" {
@@ -36,7 +36,7 @@ CASE WHEN coalesce(p.profile->>'medicalConditions','')<>'' THEN 'medical_conditi
 CASE WHEN coalesce(p.profile->>'drugAllergies','')<>'' THEN 'drug_allergy' END],NULL))`
 
 func directory(r *request) (any, error) {
-	own := strings.HasPrefix(r.Path(), "/staff/my-group/")
+	own := strings.HasPrefix(r.Route().Path, "/staff/my-group/")
 	kind := r.Query("type", "all")
 	group := r.Query("groupId")
 	if own {
@@ -106,7 +106,7 @@ func personDetail(r *request) (any, error) {
 		return nil, err
 	}
 	kind := "participant"
-	if strings.Contains(r.Path(), "/staff/") {
+	if strings.Contains(r.Route().Path, "/staff/") {
 		kind = "staff"
 	}
 	data, err := r.one(`SELECT p.profile || jsonb_build_object('id',p.id,'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END,'presence',`+presenceItem+`)

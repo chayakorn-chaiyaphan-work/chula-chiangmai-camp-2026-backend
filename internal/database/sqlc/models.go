@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Activity struct {
@@ -60,6 +61,73 @@ type AuditLog struct {
 	CreatedAt   time.Time       `json:"createdAt"`
 }
 
+type CampAudit struct {
+	ID        uuid.UUID  `json:"id"`
+	Actor     *uuid.UUID `json:"actor"`
+	ViewingAs *uuid.UUID `json:"viewingAs"`
+	Kind      string     `json:"kind"`
+	Action    string     `json:"action"`
+	Target    string     `json:"target"`
+	Category  string     `json:"category"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+type CampImport struct {
+	ID          uuid.UUID       `json:"id"`
+	Actor       uuid.UUID       `json:"actor"`
+	Kind        string          `json:"kind"`
+	Rows        json.RawMessage `json:"rows"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	CommittedAt *time.Time      `json:"committedAt"`
+}
+
+type CampPerson struct {
+	ID          uuid.UUID       `json:"id"`
+	UserID      *uuid.UUID      `json:"userId"`
+	Kind        string          `json:"kind"`
+	Code        pgtype.Text     `json:"code"`
+	Profile     json.RawMessage `json:"profile"`
+	GroupID     *uuid.UUID      `json:"groupId"`
+	Departments []string        `json:"departments"`
+	LinkedAt    *time.Time      `json:"linkedAt"`
+	Suspended   bool            `json:"suspended"`
+	PurgedAt    *time.Time      `json:"purgedAt"`
+	AccountRole pgtype.Text     `json:"accountRole"`
+}
+
+type CampPost struct {
+	ID             uuid.UUID       `json:"id"`
+	Content        json.RawMessage `json:"content"`
+	Author         *uuid.UUID      `json:"author"`
+	PublishedAt    *time.Time      `json:"publishedAt"`
+	CreatedAt      *time.Time      `json:"createdAt"`
+	Delivery       string          `json:"delivery"`
+	RecipientCount int32           `json:"recipientCount"`
+}
+
+type CampRank struct {
+	ID    uuid.UUID `json:"id"`
+	Total int64     `json:"total"`
+	Rank  int64     `json:"rank"`
+}
+
+type CampSetting struct {
+	Singleton bool            `json:"singleton"`
+	Settings  json.RawMessage `json:"settings"`
+	RevealAt  *time.Time      `json:"revealAt"`
+	ClosedAt  *time.Time      `json:"closedAt"`
+}
+
+type Checkin struct {
+	ID          uuid.UUID  `json:"id"`
+	RoundID     uuid.UUID  `json:"roundId"`
+	Person      uuid.UUID  `json:"person"`
+	Actor       *uuid.UUID `json:"actor"`
+	CreatedAt   *time.Time `json:"createdAt"`
+	CancelledAt *time.Time `json:"cancelledAt"`
+	CancelledBy *uuid.UUID `json:"cancelledBy"`
+}
+
 type Department struct {
 	ID           uuid.UUID `json:"id"`
 	Code         string    `json:"code"`
@@ -67,6 +135,18 @@ type Department struct {
 	CanJoinGroup bool      `json:"canJoinGroup"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+type EvidenceImage struct {
+	ID           uuid.UUID  `json:"id"`
+	SubmissionID *uuid.UUID `json:"submissionId"`
+	Mime         string     `json:"mime"`
+	Content      []byte     `json:"content"`
+}
+
+type FacultyResult struct {
+	PersonID uuid.UUID       `json:"personId"`
+	Results  json.RawMessage `json:"results"`
 }
 
 type Group struct {
@@ -89,6 +169,20 @@ type GroupMember struct {
 	AssignedAt time.Time `json:"assignedAt"`
 }
 
+type LineOutbox struct {
+	Post       uuid.UUID  `json:"post"`
+	Recipients []string   `json:"recipients"`
+	Message    string     `json:"message"`
+	Attempts   int32      `json:"attempts"`
+	Due        *time.Time `json:"due"`
+}
+
+type LinkAttempt struct {
+	Account     *uuid.UUID `json:"account"`
+	Ip          string     `json:"ip"`
+	AttemptedAt *time.Time `json:"attemptedAt"`
+}
+
 type Participant struct {
 	ID                    uuid.UUID `json:"id"`
 	UserID                uuid.UUID `json:"userId"`
@@ -108,6 +202,51 @@ type Participant struct {
 	FoodAllergies         string    `json:"foodAllergies"`
 }
 
+type PeopleStatus struct {
+	ID           uuid.UUID       `json:"id"`
+	UserID       *uuid.UUID      `json:"userId"`
+	Kind         string          `json:"kind"`
+	Code         pgtype.Text     `json:"code"`
+	Profile      json.RawMessage `json:"profile"`
+	GroupID      *uuid.UUID      `json:"groupId"`
+	Departments  []string        `json:"departments"`
+	LinkedAt     *time.Time      `json:"linkedAt"`
+	Suspended    bool            `json:"suspended"`
+	PurgedAt     *time.Time      `json:"purgedAt"`
+	GroupName    pgtype.Text     `json:"groupName"`
+	Picture      string          `json:"picture"`
+	FullName     string          `json:"fullName"`
+	Presence     string          `json:"presence"`
+	Note         pgtype.Text     `json:"note"`
+	PresenceTime *time.Time      `json:"presenceTime"`
+	Checkin      *uuid.UUID      `json:"checkin"`
+	UpdatedBy    pgtype.Text     `json:"updatedBy"`
+}
+
+type PresenceEvent struct {
+	ID        int64       `json:"id"`
+	Person    uuid.UUID   `json:"person"`
+	Actor     *uuid.UUID  `json:"actor"`
+	Status    string      `json:"status"`
+	Note      pgtype.Text `json:"note"`
+	CreatedAt *time.Time  `json:"createdAt"`
+	Checkin   *uuid.UUID  `json:"checkin"`
+}
+
+type Round struct {
+	ID       uuid.UUID `json:"id"`
+	CampDay  int32     `json:"campDay"`
+	Label    string    `json:"label"`
+	StartsAt time.Time `json:"startsAt"`
+}
+
+type ScheduleDetail struct {
+	ActivityID  uuid.UUID `json:"activityId"`
+	CampDay     int32     `json:"campDay"`
+	Departments []string  `json:"departments"`
+	Notes       string    `json:"notes"`
+}
+
 type ScoreEvent struct {
 	ID         uuid.UUID  `json:"id"`
 	GroupID    uuid.UUID  `json:"groupId"`
@@ -117,6 +256,21 @@ type ScoreEvent struct {
 	CreatedBy  uuid.UUID  `json:"createdBy"`
 	ReversalOf *uuid.UUID `json:"reversalOf"`
 	CreatedAt  time.Time  `json:"createdAt"`
+}
+
+type ScoreSource struct {
+	EventID uuid.UUID  `json:"eventId"`
+	BatchID *uuid.UUID `json:"batchId"`
+	Source  string     `json:"source"`
+}
+
+type SpecialActivity struct {
+	ID        uuid.UUID       `json:"id"`
+	OwnerID   uuid.UUID       `json:"ownerId"`
+	Content   json.RawMessage `json:"content"`
+	OpenedAt  *time.Time      `json:"openedAt"`
+	ClosesAt  *time.Time      `json:"closesAt"`
+	DeletedAt *time.Time      `json:"deletedAt"`
 }
 
 type StaffProfile struct {
@@ -137,6 +291,20 @@ type StaffRole struct {
 	Position     string    `json:"position"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+type Submission struct {
+	ID         uuid.UUID   `json:"id"`
+	ActivityID uuid.UUID   `json:"activityId"`
+	GroupID    uuid.UUID   `json:"groupId"`
+	Author     uuid.UUID   `json:"author"`
+	Answer     string      `json:"answer"`
+	Status     string      `json:"status"`
+	Reason     pgtype.Text `json:"reason"`
+	Retry      bool        `json:"retry"`
+	CreatedAt  *time.Time  `json:"createdAt"`
+	ReviewedAt *time.Time  `json:"reviewedAt"`
+	Award      *uuid.UUID  `json:"award"`
 }
 
 type User struct {

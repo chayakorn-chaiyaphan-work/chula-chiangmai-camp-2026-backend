@@ -11,6 +11,6 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /admin/imports/template` · 1392–1408
-- [ ] `POST /admin/imports/preview` · 1409–1429
-- [ ] `POST /admin/imports/{id}/commit` · 1430–1454
+- [x] `GET /admin/imports/template` · 1392–1408
+- [x] `POST /admin/imports/preview` · 1409–1429
+- [x] `POST /admin/imports/{id}/commit` · 1430–1454

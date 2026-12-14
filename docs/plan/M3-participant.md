@@ -10,7 +10,7 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /groups/me` · 172–183 · existing
-- [ ] `GET /groups/me/members/{userId}` · 184–202
-- [ ] `GET /scoreboard` · 262–273 · existing
-- [ ] `GET /announcements` · 274–298 · existing
+- [x] `GET /groups/me` · 172–183 · existing
+- [x] `GET /groups/me/members/{userId}` · 184–202
+- [x] `GET /scoreboard` · 262–273 · existing
+- [x] `GET /announcements` · 274–298 · existing

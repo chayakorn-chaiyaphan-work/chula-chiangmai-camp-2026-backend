@@ -38,6 +38,9 @@ func (f *fixture) exec(sql string, args ...any) {
 	}
 }
 func setup(t *testing.T) *fixture {
+	return setupWithLegacy(t, false)
+}
+func setupWithLegacy(t *testing.T, upgrade bool) *fixture {
 	if os.Getenv("RUN_DATABASE_INTEGRATION_TEST") != "1" {
 		t.Skip("test postgres required")
 	}
@@ -64,6 +67,10 @@ func setup(t *testing.T) *fixture {
 	})
 	paths, _ := filepath.Glob("../../../migrations/*.up.sql")
 	for _, path := range paths {
+		if upgrade && strings.HasPrefix(filepath.Base(path), "000004_") {
+			f.exec("INSERT INTO users(line_user_id,role) VALUES('legacy','participant')")
+			f.exec("INSERT INTO participants(user_id,first_name,last_name,nickname,phone,faculty,academic_year,emergency_contact_name,emergency_contact_phone) SELECT id,'First','Last','Legacy','123','Test',1,'Contact','456' FROM users WHERE line_user_id='legacy'")
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -83,6 +90,10 @@ func (f *fixture) call(user, method, path, body string, status int) any {
 	f.t.Helper()
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
+	return f.send(user, req, status)
+}
+func (f *fixture) send(user string, req *http.Request, status int) any {
+	f.t.Helper()
 	token, _, err := f.tokens.Issue(uuid.MustParse(user), 1)
 	if err != nil {
 		f.t.Fatal(err)
@@ -95,7 +106,7 @@ func (f *fixture) call(user, method, path, body string, status int) any {
 	defer res.Body.Close()
 	data, _ := io.ReadAll(res.Body)
 	if res.StatusCode != status {
-		f.t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, data)
+		f.t.Fatalf("%s %s: %d %s", req.Method, req.URL.Path, res.StatusCode, data)
 	}
 	if status == 204 {
 		return nil
@@ -106,9 +117,18 @@ func (f *fixture) call(user, method, path, body string, status int) any {
 	}
 	return env["data"]
 }
+func TestUpgrade(t *testing.T) {
+	f := setupWithLegacy(t, true)
+	var code string
+	err := f.pool.QueryRow(t.Context(), "SELECT code FROM camp_people p JOIN users u ON p.user_id=u.id WHERE u.line_user_id='legacy' AND p.profile->>'nickname'='Legacy'").Scan(&code)
+	if err != nil || !codePattern.MatchString(code) {
+		t.Fatal(code, err)
+	}
+}
 func TestLinkFlow(t *testing.T) {
 	f := setup(t)
 	body := `{"code":"CC-AAAAA"}`
+	f.call(f.participant, "GET", "/scoreboard", "", 403)
 	info := f.call(f.participant, "POST", "/link/preview", body, 200).(object)
 	if info["phone"] != nil || info["nickname"] != "Tester" {
 		t.Fatal(info)

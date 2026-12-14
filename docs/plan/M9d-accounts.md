@@ -10,18 +10,18 @@ Verify concurrent mentor assignments preserve one mentor per group, moves update
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /admin/groups` · 1263–1274 · existing
-- [ ] `POST /admin/groups` · 1275–1295 · existing
-- [ ] `GET /admin/groups/{id}` · 1296–1313
-- [ ] `PATCH /admin/groups/{id}` · 1314–1339
-- [ ] `PUT /admin/groups/{id}/mentor` · 1340–1366
-- [ ] `POST /admin/participants/{id}/move` · 1367–1391
-- [ ] `GET /admin/users` · 1455–1475 · existing
-- [ ] `POST /admin/users` · 1476–1493
-- [ ] `PATCH /admin/users/{id}` · 1494–1522
-- [ ] `POST /admin/users/{id}/unlink-line` · 1523–1539
-- [ ] `GET /admin/participants/{id}` · 1540–1556
-- [ ] `PATCH /admin/participants/{id}` · 1557–1580
-- [ ] `POST /admin/participants/{id}/regenerate-code` · 1581–1597
-- [ ] `GET /admin/staff/{id}` · 1598–1614
-- [ ] `PATCH /admin/staff/{id}` · 1615–1637
+- [x] `GET /admin/groups` · 1263–1274 · existing
+- [x] `POST /admin/groups` · 1275–1295 · existing
+- [x] `GET /admin/groups/{id}` · 1296–1313
+- [x] `PATCH /admin/groups/{id}` · 1314–1339
+- [x] `PUT /admin/groups/{id}/mentor` · 1340–1366
+- [x] `POST /admin/participants/{id}/move` · 1367–1391
+- [x] `GET /admin/users` · 1455–1475 · existing
+- [x] `POST /admin/users` · 1476–1493
+- [x] `PATCH /admin/users/{id}` · 1494–1522
+- [x] `POST /admin/users/{id}/unlink-line` · 1523–1539
+- [x] `GET /admin/participants/{id}` · 1540–1556
+- [x] `PATCH /admin/participants/{id}` · 1557–1580
+- [x] `POST /admin/participants/{id}/regenerate-code` · 1581–1597
+- [x] `GET /admin/staff/{id}` · 1598–1614
+- [x] `PATCH /admin/staff/{id}` · 1615–1637

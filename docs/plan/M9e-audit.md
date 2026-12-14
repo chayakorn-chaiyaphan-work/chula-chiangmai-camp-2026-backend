@@ -10,7 +10,7 @@ Frames 4.24–4.26. Use M0 identity and audit helpers with M5–M7 data. Add JSO
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /admin/reports/{type}` · 1638–1656
-- [ ] `POST /admin/view-as` · 1657–1676
-- [ ] `DELETE /admin/view-as` · 1677–1688
-- [ ] `GET /admin/audit` · 1689–1709
+- [x] `GET /admin/reports/{type}` · 1638–1656
+- [x] `POST /admin/view-as` · 1657–1676
+- [x] `DELETE /admin/view-as` · 1677–1688
+- [x] `GET /admin/audit` · 1689–1709

@@ -12,6 +12,6 @@ Frames 4.9, 4.27–4.28. Coordinate with M0, M5 and M6. Apply feature switches a
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /admin/settings` · 1710–1720
-- [ ] `PATCH /admin/settings` · 1721–1738
-- [ ] `POST /admin/camp/close` · 1739–1760
+- [x] `GET /admin/settings` · 1710–1720
+- [x] `PATCH /admin/settings` · 1721–1738
+- [x] `POST /admin/camp/close` · 1739–1760

@@ -76,7 +76,7 @@ func rounds(r *request) (any, error) {
 		}
 		return r.created(r.one(roundQuery+" WHERE d.id=$1", id))
 	}
-	if strings.HasSuffix(r.Path(), "/current") {
+	if strings.HasSuffix(r.Route().Path, "/current") {
 		return r.one(roundQuery + currentRound)
 	}
 	return r.list(roundQuery + " ORDER BY starts_at DESC")

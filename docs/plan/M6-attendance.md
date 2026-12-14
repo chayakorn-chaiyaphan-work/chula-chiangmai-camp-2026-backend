@@ -15,12 +15,12 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `GET /presence` · 407–439
-- [ ] `GET /admin/checkin-rounds` · 727–737
-- [ ] `POST /admin/checkin-rounds` · 738–758
-- [ ] `GET /admin/checkin-rounds/current` · 759–770
-- [ ] `GET /admin/checkin-rounds/{id}/missing` · 771–790
-- [ ] `POST /admin/checkins` · 791–817
-- [ ] `DELETE /admin/checkins/{id}` · 818–835
-- [ ] `POST /admin/presence` · 836–854
-- [ ] `GET /admin/presence/{type}/{id}/history` · 855–872
+- [x] `GET /presence` · 407–439
+- [x] `GET /admin/checkin-rounds` · 727–737
+- [x] `POST /admin/checkin-rounds` · 738–758
+- [x] `GET /admin/checkin-rounds/current` · 759–770
+- [x] `GET /admin/checkin-rounds/{id}/missing` · 771–790
+- [x] `POST /admin/checkins` · 791–817
+- [x] `DELETE /admin/checkins/{id}` · 818–835
+- [x] `POST /admin/presence` · 836–854
+- [x] `GET /admin/presence/{type}/{id}/history` · 855–872

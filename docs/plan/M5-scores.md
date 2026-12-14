@@ -10,7 +10,7 @@
 
 [API reference](../design/API_REFERENCE.md) line ranges follow each operation. An existing route still needs contract tests.
 
-- [ ] `POST /admin/score-batches` · 873–891
-- [ ] `GET /admin/scores` · 892–910 · existing
-- [ ] `POST /admin/scores/{id}/reverse` · 911–938
-- [ ] `POST /admin/groups/{id}/score-adjustments` · 939–967
+- [x] `POST /admin/score-batches` · 873–891
+- [x] `GET /admin/scores` · 892–910 · existing
+- [x] `POST /admin/scores/{id}/reverse` · 911–938
+- [x] `POST /admin/groups/{id}/score-adjustments` · 939–967

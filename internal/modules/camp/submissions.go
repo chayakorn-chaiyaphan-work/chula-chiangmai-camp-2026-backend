@@ -104,13 +104,13 @@ func checkScores(r *request) error {
 func review(r *request) (any, error) {
 	var err error
 	switch {
-	case strings.HasSuffix(r.Path(), "/approve"):
+	case strings.HasSuffix(r.Route().Path, "/approve"):
 		if err = checkScores(r); err != nil {
 			return nil, err
 		}
 		err = r.exec(`WITH awarded AS (INSERT INTO score_events(group_id,points,reason,created_by) SELECT b.group_id,(a.content->>'points')::int,a.content->>'title',$2 FROM submissions b JOIN special_activities a ON a.id=b.activity_id WHERE b.id=$1 AND b.status='pending' RETURNING id)
  UPDATE submissions SET award=awarded.id,status='approved',reviewed_at=now() FROM awarded WHERE submissions.id=$1 AND status='pending'`, r.id(), r.UserID)
-	case strings.HasSuffix(r.Path(), "/reject"):
+	case strings.HasSuffix(r.Route().Path, "/reject"):
 		var body struct{ Reason string }
 		if response.DecodeJSON(r, &body) != nil || strings.TrimSpace(body.Reason) == "" {
 			return nil, invalid("reason")

@@ -42,8 +42,8 @@ func (api *API) handle(fn action) fiber.Handler {
 		}
 		defer tx.Rollback(ctx)
 		r := &request{c, ctx, tx, p}
-		var suspended, closed bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND suspended),closed_at IS NOT NULL FROM camp_settings", p.UserID).Scan(&suspended, &closed); err != nil {
+		var suspended, closed, linked bool
+		if err := tx.QueryRow(ctx, "SELECT coalesce(p.suspended,false),s.closed_at IS NOT NULL,p.id IS NOT NULL FROM camp_settings s LEFT JOIN camp_people p ON p.user_id=$1 AND p.purged_at IS NULL", p.UserID).Scan(&suspended, &closed, &linked); err != nil {
 			return response.Internal(err)
 		}
 		if closed && p.Role != "admin" {
@@ -51,6 +51,13 @@ func (api *API) handle(fn action) fiber.Handler {
 		}
 		if suspended {
 			return response.Forbidden("account suspended")
+		}
+		if p.Role == "participant" && !linked {
+			switch c.Route().Path {
+			case "/me", "/link/preview", "/link/confirm":
+			default:
+				return response.Forbidden("link a participant code first")
+			}
 		}
 		data, err := fn(r)
 		if err != nil {

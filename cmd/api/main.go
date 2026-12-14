@@ -57,7 +57,6 @@ func main() {
 	participantHandler := participants.NewHandler(queries)
 	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
 	activityHandler := activities.NewHandler(queries)
-	announcementHandler := admin.NewAnnouncementHandler(admin.NewAnnouncementService(pool, queries, lineClient))
 	adminUserHandler := admin.NewUserHandler(queries)
 	staffProfileHandler := staffmodule.NewProfileHandler(pool, queries)
 	webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
@@ -113,13 +112,16 @@ func main() {
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
 	campAPI := camp.API{Pool: pool}
 	campAPI.Register(authenticated, adminRoutes)
+	queueCtx, stopQueue := context.WithCancel(context.Background())
+	defer stopQueue()
+	go campAPI.RunQueue(queueCtx, lineClient, func(err error) {
+		log.Warn().Err(err).Msg("LINE delivery failed")
+	})
 	adminRoutes.Get("/users", adminUserHandler.List)
 	adminRoutes.Get("/groups", groupHandler.ListAdmin)
 	adminRoutes.Post("/groups", groupHandler.Create)
 	adminRoutes.Post("/groups/assign", groupHandler.Assign)
 	adminRoutes.Put("/staff/:id/profile", staffProfileHandler.Update)
-	adminRoutes.Get("/announcements", announcementHandler.ListAdmin)
-	adminRoutes.Post("/announcements", announcementHandler.Publish)
 
 	serverErr := make(chan error, 1)
 	go func() {
@@ -146,6 +148,7 @@ func main() {
 		log.Error().Err(err).Msg("graceful shutdown failed")
 		exitCode = 1
 	}
+	stopQueue()
 	pool.Close()
 	if exitCode != 0 {
 		os.Exit(exitCode)

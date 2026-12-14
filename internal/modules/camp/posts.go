@@ -1,0 +1,119 @@
+package camp
+
+import (
+	"context"
+	"errors"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
+	"github.com/jackc/pgx/v5"
+	"slices"
+	"strings"
+	"time"
+)
+
+type announcement struct {
+	Title       string   `json:"title"`
+	Message     string   `json:"message"`
+	Status      string   `json:"status"`
+	Pinned      bool     `json:"pinned"`
+	Audience    string   `json:"audience"`
+	Groups      []string `json:"audienceGroupIds"`
+	Departments []string `json:"audienceDepartments"`
+	SendLine    bool     `json:"sendLine"`
+}
+
+const postQuery = "SELECT " + postFields + " FROM camp_posts a JOIN users author ON author.id=a.author "
+
+func posts(r *request) (any, error) {
+	if r.Method() == "GET" {
+		return r.list(postQuery+`WHERE ($1::text='' OR a.content->>'status'=$1) AND ($2::text='' OR a.content->>'pinned'=$2) ORDER BY a.created_at DESC`, r.Query("status"), r.Query("pinned"))
+	}
+	b := announcement{Status: "published", SendLine: true}
+	id := r.id()
+	sent := false
+	if id != "" {
+		if err := r.tx.QueryRow(r.ctx, "SELECT content,delivery IN ('sent','pending') FROM camp_posts WHERE id=$1 FOR UPDATE", id).Scan(&b, &sent); err != nil {
+			return nil, err
+		}
+	}
+	if err := response.DecodeJSON(r, &b); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(b.Title) == "" || strings.TrimSpace(b.Message) == "" || !slices.Contains([]string{"published", "draft"}, b.Status) || !slices.Contains([]string{"staff", "all", "participants", "groups", "departments"}, b.Audience) || b.Audience == "groups" && len(b.Groups) == 0 || b.Audience == "departments" && len(b.Departments) == 0 {
+		return nil, invalid("announcement")
+	}
+	published := b.Status == "published"
+	if id == "" {
+		err := r.tx.QueryRow(r.ctx, "INSERT INTO camp_posts(content,author,published_at) VALUES($1,$2,CASE WHEN $3::boolean THEN now() END) RETURNING id::text", b, r.UserID, published).Scan(&id)
+		if err != nil {
+			return nil, err
+		}
+		r.Status(201)
+	} else {
+		if err := r.exec("UPDATE camp_posts SET content=$2,published_at=CASE WHEN $3::boolean THEN coalesce(published_at,now()) END WHERE id=$1", id, b, published); err != nil {
+			return nil, err
+		}
+	}
+	if published && b.SendLine && !sent {
+		err := r.exec(`WITH queued AS (INSERT INTO line_outbox(post,message,recipients)
+ SELECT a.id,$2,ARRAY(SELECT u.line_user_id FROM camp_people p JOIN users u ON u.id=p.user_id WHERE u.is_active AND NOT p.suspended AND `+audience+` ORDER BY u.id)
+ FROM camp_posts a WHERE a.id=$1 RETURNING recipients) UPDATE camp_posts SET delivery='pending',recipient_count=cardinality(queued.recipients) FROM queued WHERE id=$1`, id, b.Title+"\n"+b.Message)
+		if err != nil {
+			return nil, err
+		}
+	} else if !published || !b.SendLine {
+		if err := r.exec(`WITH cancelled AS (DELETE FROM line_outbox WHERE post=$1) UPDATE camp_posts SET delivery='none' WHERE id=$1 AND delivery='pending'`, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+	}
+	return r.one(postQuery+" WHERE a.id=$1", id)
+}
+
+type sender interface {
+	SendText(context.Context, []string, string, string) error
+}
+
+func (api *API) RunQueue(ctx context.Context, line sender, onError func(error)) {
+	timer := time.NewTicker(5 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			if err := api.deliver(ctx, line); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				onError(err)
+			}
+		}
+	}
+}
+func (api *API) deliver(ctx context.Context, line sender) error {
+	tx, err := api.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var id, msg string
+	var recipients []string
+	var attempts int
+	err = tx.QueryRow(ctx, `SELECT post::text,message,recipients,attempts FROM camp_posts a JOIN line_outbox o ON a.id=o.post WHERE due<=now() ORDER BY due LIMIT 1 FOR UPDATE OF a,o SKIP LOCKED`).Scan(&id, &msg, &recipients, &attempts)
+	if err != nil {
+		return err
+	}
+	sendErr := line.SendText(ctx, recipients, msg, id)
+	if sendErr != nil && attempts < 2 {
+		_, err = tx.Exec(ctx, "UPDATE line_outbox SET attempts=attempts+1,due=now()+interval '1 minute' WHERE post=$1", id)
+	} else {
+		status := "sent"
+		if sendErr != nil {
+			status = "failed"
+		}
+		_, err = tx.Exec(ctx, "WITH done AS (DELETE FROM line_outbox WHERE post=$1) UPDATE camp_posts SET delivery=$2 WHERE id=$1", id, status)
+	}
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	return sendErr
+}

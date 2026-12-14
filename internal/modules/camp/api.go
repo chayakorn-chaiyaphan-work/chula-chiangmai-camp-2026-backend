@@ -36,6 +36,13 @@ func (api *API) handle(fn action) fiber.Handler {
 		}
 		defer tx.Rollback(ctx)
 		r := &request{c, ctx, tx, p}
+		var suspended bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND suspended)", p.UserID).Scan(&suspended); err != nil {
+			return response.Internal(err)
+		}
+		if suspended {
+			return response.Forbidden("account suspended")
+		}
 		data, err := fn(r)
 		if err != nil {
 			return apiError(err)

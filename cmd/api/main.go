@@ -17,14 +17,11 @@ import (
 	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
 	appmiddleware "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/activities"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/admin"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/auth"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/camp"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/groups"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/liffdev"
 	linemodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/line"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/participants"
-	staffmodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/staff"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
 )
@@ -55,10 +52,7 @@ func main() {
 	authService := auth.NewService(queries, lineClient, tokenManager)
 	authHandler := auth.NewHandler(authService, cookieManager)
 	participantHandler := participants.NewHandler(queries)
-	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
 	activityHandler := activities.NewHandler(queries)
-	adminUserHandler := admin.NewUserHandler(queries)
-	staffProfileHandler := staffmodule.NewProfileHandler(pool, queries)
 	webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
 
 	app := fiber.New(fiber.Config{
@@ -117,11 +111,6 @@ func main() {
 	go campAPI.RunQueue(queueCtx, lineClient, func(err error) {
 		log.Warn().Err(err).Msg("LINE delivery failed")
 	})
-	adminRoutes.Get("/users", adminUserHandler.List)
-	adminRoutes.Get("/groups", groupHandler.ListAdmin)
-	adminRoutes.Post("/groups", groupHandler.Create)
-	adminRoutes.Post("/groups/assign", groupHandler.Assign)
-	adminRoutes.Put("/staff/:id/profile", staffProfileHandler.Update)
 
 	serverErr := make(chan error, 1)
 	go func() {

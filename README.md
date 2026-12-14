@@ -96,6 +96,10 @@ Use the [task index](FIGMA_BACKEND_PLAN.md) for feature ownership and the [front
 
 ### Import a roster
 
+Use N001–N999 for participants and P001–P999 for staff. Enter codes as text. A blank code on a new row defaults to the lowest available number, skipping explicit codes in the same upload. Faculty results reference an existing N code. Migration 000013 renumbers existing coded records and invalidates pending import previews. Export the updated roster and reissue QR codes after migration.
+
+For LINE onboarding, send the same JSON body such as `{"code":"N001"}` to POST /link/preview and, only after the user confirms the displayed identity, POST /link/confirm. Only the latest preview for the account is valid for 15 minutes. On 409 PREVIEW_REQUIRED, preview again. Public roster numbers and self-confirmation cannot establish ownership.
+
 Create groups first. Download GET /admin/imports/template?type=participants, fill the first worksheet without changing headers, and send multipart fields file and type to POST /admin/imports/preview. Supported types are participants, staff and faculty_results. Review errors and counts before POST /admin/imports/{importId}/commit with the same admin session. Previews expire after one day. Store code exports securely.
 
 ### Operations

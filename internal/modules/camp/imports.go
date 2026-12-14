@@ -1,9 +1,8 @@
 package camp
 
 import (
-	"crypto/rand"
 	"errors"
-	"math/big"
+
 	"regexp"
 	"slices"
 	"strconv"
@@ -14,24 +13,26 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-
-var codePattern = regexp.MustCompile("^(CC|ST)-[" + alphabet + "]{5}$")
+var codePattern = regexp.MustCompile("^[NP]([1-9][0-9]{2}|0[1-9][0-9]|00[1-9])$")
 var departments = []string{"GROUP", "ACTIVITY", "NURSE", "WELFARE", "ACADEMIC", "ORGANIZER"}
 
-func newCode(staff bool) (string, error) {
-	prefix := "CC-"
+func (r *request) newCode(staff bool, reserved []string) (string, error) {
+	prefix := "N"
 	if staff {
-		prefix = "ST-"
+		prefix = "P"
 	}
-	for i := 0; i < 5; i++ {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
-		if err != nil {
-			return "", err
-		}
-		prefix += string(alphabet[n.Int64()])
+	if err := r.lock("roster:" + prefix); err != nil {
+		return "", err
 	}
-	return prefix, nil
+	var code string
+	err := r.tx.QueryRow(r.ctx, `SELECT candidate FROM (
+ SELECT n,$1::text||lpad(n::text,3,'0') AS candidate FROM generate_series(1,999) n
+) candidates WHERE NOT EXISTS(SELECT FROM camp_people WHERE code=candidate)
+AND candidate<>ALL(coalesce($2::text[],'{}')) ORDER BY n LIMIT 1`, prefix, reserved).Scan(&code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", response.Conflict("CODE_LIMIT", "all 999 codes are assigned", nil)
+	}
+	return code, err
 }
 
 func columns(kind string) []string {
@@ -91,7 +92,7 @@ func parseRow(kind string, values []string) (importRow, string) {
 		switch key {
 		case "code":
 			item.Code = strings.ToUpper(value)
-			if value != "" && (!codePattern.MatchString(item.Code) || strings.HasPrefix(item.Code, "ST-") != (kind == "staff")) {
+			if value != "" && (!codePattern.MatchString(item.Code) || strings.HasPrefix(item.Code, "P") != (kind == "staff")) {
 				return item, key
 			}
 			if kind == "faculty_results" && value == "" {
@@ -220,6 +221,21 @@ func commitImport(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var reserved []string
+	if kind != "faculty_results" {
+		prefix := "N"
+		if kind == "staff" {
+			prefix = "P"
+		}
+		if err := r.lock("roster:" + prefix); err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.Code != "" {
+				reserved = append(reserved, row.Code)
+			}
+		}
+	}
 	for _, row := range rows {
 		if kind == "faculty_results" {
 			err = r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
@@ -227,7 +243,7 @@ func commitImport(r *request) (any, error) {
 			err = r.exec(`UPDATE camp_people SET profile=$2::jsonb, departments=$3::text[], group_id=nullif($4,'')::uuid WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
 		} else {
 			if row.Code == "" && opts.GenerateCodes {
-				row.Code, err = newCode(kind == "staff")
+				row.Code, err = r.newCode(kind == "staff", reserved)
 				if err != nil {
 					return nil, err
 				}

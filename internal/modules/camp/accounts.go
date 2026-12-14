@@ -66,7 +66,7 @@ func editPerson(r *request) (any, error) {
 		kind = "staff"
 	}
 	if r.Method() == "POST" {
-		code, err := newCode(false)
+		code, err := r.newCode(false, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -101,7 +101,7 @@ func accounts(r *request) (any, error) {
 		}
 		// The original users_role_change_guard requires legacy membership removal.
 		// The roster keeps its current group for the next link.
-		if err := r.exec("DELETE FROM group_members WHERE user_id=$1 AND EXISTS(SELECT FROM camp_people WHERE user_id=$1)", r.id()); err != nil {
+		if _, err := r.tx.Exec(r.ctx, "DELETE FROM group_members WHERE user_id=$1 AND EXISTS(SELECT FROM camp_people WHERE user_id=$1)", r.id()); err != nil {
 			return nil, err
 		}
 		err := r.exec(`WITH detached AS (UPDATE camp_people SET user_id=NULL,linked_at=NULL WHERE user_id=$1 RETURNING id) UPDATE users SET session_version=session_version+1,is_active=false,line_user_id='detached:'||id::text WHERE id=$1 AND EXISTS(SELECT FROM detached)`, r.id())
@@ -129,7 +129,7 @@ func accounts(r *request) (any, error) {
 		if len(b.Departments) == 0 || b.FirstName == "" {
 			return nil, invalid("staff")
 		}
-		code, err := newCode(true)
+		code, err := r.newCode(true, nil)
 		if err != nil {
 			return nil, err
 		}

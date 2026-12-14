@@ -82,17 +82,18 @@ type CampImport struct {
 }
 
 type CampPerson struct {
-	ID          uuid.UUID       `json:"id"`
-	UserID      *uuid.UUID      `json:"userId"`
-	Kind        string          `json:"kind"`
-	Code        pgtype.Text     `json:"code"`
-	Profile     json.RawMessage `json:"profile"`
-	GroupID     *uuid.UUID      `json:"groupId"`
-	Departments []string        `json:"departments"`
-	LinkedAt    *time.Time      `json:"linkedAt"`
-	Suspended   bool            `json:"suspended"`
-	PurgedAt    *time.Time      `json:"purgedAt"`
-	AccountRole pgtype.Text     `json:"accountRole"`
+	ID           uuid.UUID       `json:"id"`
+	UserID       *uuid.UUID      `json:"userId"`
+	Kind         string          `json:"kind"`
+	Code         pgtype.Text     `json:"code"`
+	Profile      json.RawMessage `json:"profile"`
+	GroupID      *uuid.UUID      `json:"groupId"`
+	Departments  []string        `json:"departments"`
+	LinkedAt     *time.Time      `json:"linkedAt"`
+	Suspended    bool            `json:"suspended"`
+	PurgedAt     *time.Time      `json:"purgedAt"`
+	AccountRole  pgtype.Text     `json:"accountRole"`
+	PreviousCode pgtype.Text     `json:"previousCode"`
 }
 
 type CampPost struct {
@@ -181,6 +182,13 @@ type LinkAttempt struct {
 	Account     *uuid.UUID `json:"account"`
 	Ip          string     `json:"ip"`
 	AttemptedAt *time.Time `json:"attemptedAt"`
+}
+
+type LinkPreview struct {
+	Account  uuid.UUID `json:"account"`
+	Person   uuid.UUID `json:"person"`
+	Code     string    `json:"code"`
+	ViewedAt time.Time `json:"viewedAt"`
 }
 
 type Participant struct {

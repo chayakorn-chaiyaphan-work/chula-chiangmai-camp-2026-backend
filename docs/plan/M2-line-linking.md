@@ -6,9 +6,11 @@
 - [ ] Extend `GET /me` with the documented link state, participant and staff code fields, staff departments/group, and profile data. Ensure an unlinked session can reach onboarding without accessing linked-person data.
 - **Accept when** a participant links to their existing roster entry, simultaneous claims cannot both succeed, repeat sign-in opens the right shell, and the owner receives the code used for their QR. Staff QR attendance can ship before staff self-linking is agreed.
 
+Confirm the last previewed participant code within 15 minutes using the same signed-in account. A missing, different or expired preview returns `409 PREVIEW_REQUIRED`. This is self-confirmation, not proof of identity.
+
 ## Open decisions
 
-- **Staff self-linking and code distribution** `ST-` codes and QR are planned for attendance. The supplied `/link/*` describes participant linking. Treat Staff self-linking and how codes are distributed as open.
+- **Staff self-linking and code distribution** `P001`–`P999` codes and QR are planned for attendance. The supplied `/link/*` describes participant linking. Treat Staff self-linking and how codes are distributed as open.
 
 ## API checklist
 

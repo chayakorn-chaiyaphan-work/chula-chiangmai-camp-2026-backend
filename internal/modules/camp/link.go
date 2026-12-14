@@ -34,7 +34,7 @@ func link(r *request) (any, error) {
 	}
 	var linked bool
 	var tries int
-	err := r.tx.QueryRow(r.ctx, `SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1), (SELECT count(*) FROM link_attempts WHERE (account=$1 OR ip=$2) AND attempted_at>now()-interval '15 minutes')`, r.UserID, r.IP()).Scan(&linked, &tries)
+	err := r.tx.QueryRow(r.ctx, `SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1), (SELECT count(*) FROM link_attempts WHERE (account=$1 OR ip=$2) AND (ip<>'' OR $3::boolean) AND attempted_at>now()-interval '15 minutes')`, r.UserID, r.IP(), r.Route().Path == "/link/preview").Scan(&linked, &tries)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func link(r *request) (any, error) {
 	}
 	var taken bool
 	var info object
-	err = r.tx.QueryRow(r.ctx, `SELECT p.user_id IS NOT NULL,jsonb_build_object('firstName',profile->>'firstName','lastName',profile->>'lastName','nickname',profile->>'nickname','school',profile->>'school','groupName',g.name,'maskedCode','CC-***'||right(p.code,2))
+	err = r.tx.QueryRow(r.ctx, `SELECT p.user_id IS NOT NULL,jsonb_build_object('firstName',profile->>'firstName','lastName',profile->>'lastName','nickname',profile->>'nickname','school',profile->>'school','groupName',g.name,'maskedCode','N**'||right(p.code,1))
  FROM camp_people p LEFT JOIN groups g ON g.id=p.group_id WHERE p.code=$1 AND p.kind='participant' AND NOT suspended AND purged_at IS NULL FOR UPDATE OF p`, code).Scan(&taken, &info)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
@@ -64,7 +64,21 @@ func link(r *request) (any, error) {
 		return nil, response.NotFound("CODE_NOT_FOUND", "unknown code")
 	}
 	if r.Route().Path == "/link/preview" {
-		return info, nil
+		// Sequential roster numbers are easy to enumerate. Count successful
+		// previews per account without penalizing other campers on shared Wi-Fi.
+		if err = r.exec("INSERT INTO link_attempts(account,ip) VALUES($1,'')", r.UserID); err != nil {
+			return nil, err
+		}
+		err = r.exec(`INSERT INTO link_previews(account,person,code) SELECT $1,id,code FROM camp_people WHERE code=$2
+ ON CONFLICT(account) DO UPDATE SET person=excluded.person,code=excluded.code,viewed_at=now()`, r.UserID, code)
+		return info, err
+	}
+	err = r.exec(`DELETE FROM link_previews v USING camp_people p WHERE v.account=$1 AND v.code=$2 AND v.person=p.id AND p.code=v.code AND v.viewed_at>now()-interval '15 minutes'`, r.UserID, code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, response.Conflict("PREVIEW_REQUIRED", "preview this code first", nil)
+	}
+	if err != nil {
+		return nil, err
 	}
 	if err = r.exec("UPDATE camp_people SET user_id=$1,linked_at=now() WHERE code=$2 AND user_id IS NULL", r.UserID, code); err != nil {
 		return nil, err

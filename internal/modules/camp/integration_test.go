@@ -79,7 +79,7 @@ func setupWithLegacy(t *testing.T, upgrade bool) *fixture {
 	}
 	f.exec("INSERT INTO users(id,line_user_id,role) VALUES($1,'test-admin','admin'),($2,'test-participant','participant')", f.admin, f.participant)
 	f.exec("INSERT INTO groups(id,code,name,created_by) VALUES($1,'G','Test',$2)", f.group, f.admin)
-	f.exec(`INSERT INTO camp_people(kind,code,profile,group_id) VALUES('participant','CC-AAAAA','{"nickname":"Tester","phone":"private"}',$1)`, f.group)
+	f.exec(`INSERT INTO camp_people(kind,code,profile,group_id) VALUES('participant','N010','{"nickname":"Tester","phone":"private"}',$1)`, f.group)
 	user := f.app.Group("", middleware.Authenticate(f.tokens, store.New(pool)))
 	admin := user.Group("/admin", middleware.RequireAdmin)
 	api := API{Pool: pool, Tokens: f.tokens, Cookies: session.NewCookieManager(false)}
@@ -125,9 +125,20 @@ func TestUpgrade(t *testing.T) {
 		t.Fatal(code, err)
 	}
 }
+func TestPreviewLimitAllowsConfirmation(t *testing.T) {
+	f := setup(t)
+	body := `{"code":"N010"}`
+	for i := 0; i < 5; i++ {
+		f.call(f.participant, "POST", "/link/preview", body, 200)
+	}
+	f.call(f.participant, "POST", "/link/preview", body, 429)
+	f.call(f.participant, "POST", "/link/confirm", body, 200)
+}
+
 func TestLinkFlow(t *testing.T) {
 	f := setup(t)
-	body := `{"code":"CC-AAAAA"}`
+	f.call(f.participant, "POST", "/link/confirm", `{"code":"N010"}`, 409)
+	body := `{"code":"N010"}`
 	f.call(f.participant, "GET", "/scoreboard", "", 403)
 	info := f.call(f.participant, "POST", "/link/preview", body, 200).(object)
 	if info["phone"] != nil || info["nickname"] != "Tester" {

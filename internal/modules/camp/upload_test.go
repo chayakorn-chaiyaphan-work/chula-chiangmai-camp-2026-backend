@@ -26,9 +26,13 @@ func (f *fixture) upload(user, path string, status int) object {
 		book := excelize.NewFile()
 		defer book.Close()
 		headers := columns("participants")
-		row := []string{"CC-BBBBB", "A", "B", "Test", "123", "Contact", "456", "", "none", "", "", "", "G", "School", "Grade"}
+		row := []string{"N100", "A", "B", "Test", "123", "Contact", "456", "", "none", "", "", "", "G", "School", "Grade"}
 		check(book.SetSheetRow("Sheet1", "A1", &headers))
 		check(book.SetSheetRow("Sheet1", "A2", &row))
+		row[0], row[1] = "", "Auto"
+		check(book.SetSheetRow("Sheet1", "A3", &row))
+		row[0], row[1] = "N001", "Explicit"
+		check(book.SetSheetRow("Sheet1", "A4", &row))
 		check(book.Write(part))
 	} else {
 		part, err := w.CreateFormFile("images", "test.png")
@@ -43,11 +47,17 @@ func (f *fixture) upload(user, path string, status int) object {
 func TestExcelUpload(t *testing.T) {
 	f := setup(t)
 	preview := f.upload(f.admin, "/admin/imports/preview", 200)
-	if preview["toCreate"] != float64(1) {
+	if preview["toCreate"] != float64(3) {
 		t.Fatal(preview)
 	}
 	path := "/admin/imports/" + preview["importId"].(string) + "/commit"
 	f.call(f.admin, "POST", path, "", 200)
 	f.call(f.admin, "POST", path, "", 404)
-	f.call(f.participant, "POST", "/link/confirm", `{"code":"CC-BBBBB"}`, 200)
+	info := f.call(f.participant, "POST", "/link/preview", `{"code":"N002"}`, 200).(object)
+	if info["firstName"] != "Auto" {
+		t.Fatal(info)
+	}
+	f.call(f.participant, "POST", "/link/confirm", `{"code":"N100"}`, 409)
+	f.call(f.participant, "POST", "/link/preview", `{"code":"N100"}`, 200)
+	f.call(f.participant, "POST", "/link/confirm", `{"code":"N100"}`, 200)
 }

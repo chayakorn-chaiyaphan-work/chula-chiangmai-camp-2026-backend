@@ -24,7 +24,6 @@ import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/liffdev"
 	linemodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/line"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/participants"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/scores"
 	staffmodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/staff"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
@@ -57,7 +56,6 @@ func main() {
 	authHandler := auth.NewHandler(authService, cookieManager)
 	participantHandler := participants.NewHandler(queries)
 	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
-	scoreHandler := scores.NewHandler(scores.NewService(pool, queries))
 	activityHandler := activities.NewHandler(queries)
 	activityAdminHandler := activities.NewAdminHandler(activities.NewService(pool, queries))
 	announcementHandler := admin.NewAnnouncementHandler(admin.NewAnnouncementService(pool, queries, lineClient))
@@ -123,8 +121,6 @@ func main() {
 	adminRoutes.Get("/groups", groupHandler.ListAdmin)
 	adminRoutes.Post("/groups", groupHandler.Create)
 	adminRoutes.Post("/groups/assign", groupHandler.Assign)
-	adminRoutes.Get("/scores", scoreHandler.ListAdmin)
-	adminRoutes.Post("/scores", scoreHandler.Add)
 	adminRoutes.Put("/staff/:id/profile", staffProfileHandler.Update)
 	adminRoutes.Get("/activities", activityAdminHandler.List)
 	adminRoutes.Post("/activities", activityAdminHandler.Create)

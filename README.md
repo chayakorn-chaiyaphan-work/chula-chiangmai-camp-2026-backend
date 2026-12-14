@@ -104,6 +104,8 @@ Create groups first. Download GET /admin/imports/template?type=participants, fil
 
 ### Operations
 
+Migration 000014 invalidates pending previews. After deployment, retired roster numbers stay unavailable. Repeat the preview after any roster change affecting the selected person. Blank optional profile and group cells preserve existing values on roster updates. A background task clears expired import payloads and LINE previews on startup and every 15 minutes. This does not purge live records.
+
 Evidence images currently use private PostgreSQL storage behind GET /evidence/:id. Include these bytes in capacity and backup estimates. Camp closure restricts access and retains records. Automatic deletion is disabled pending a retention decision.
 
 Run the [verification steps](docs/plan/verify.md) against a disposable PostgreSQL database. Never point integration tests at production.

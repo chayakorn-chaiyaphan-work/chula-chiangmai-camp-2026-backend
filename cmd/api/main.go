@@ -101,6 +101,9 @@ func main() {
 	campAPI.Register(authenticated, adminRoutes)
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	defer stopQueue()
+	go campAPI.RunPreviewCleanup(queueCtx, func(err error) {
+		log.Warn().Err(err).Msg("expired preview cleanup failed")
+	})
 	go campAPI.RunQueue(queueCtx, lineClient, func(err error) {
 		log.Warn().Err(err).Msg("LINE delivery failed")
 	})

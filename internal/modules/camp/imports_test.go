@@ -2,6 +2,27 @@ package camp
 
 import "testing"
 
+func TestPreviewCleanup(t *testing.T) {
+	f := setup(t)
+	f.exec(`INSERT INTO camp_imports(actor,kind,rows,created_at) VALUES
+ ($1,'participants','[{"phone":"private"}]',now()-interval '25 hours'),
+ ($1,'staff','[{"phone":"active"}]',now())`, f.admin)
+	f.call(f.participant, "POST", "/link/preview", `{"code":"N010"}`, 200)
+	f.exec("UPDATE link_previews SET viewed_at=now()-interval '16 minutes'")
+	api := API{Pool: f.pool}
+	if err := api.clearExpiredPreviews(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err := f.pool.QueryRow(t.Context(), `SELECT NOT EXISTS(SELECT FROM link_previews)
+ AND (SELECT rows='[]'::jsonb FROM camp_imports WHERE kind='participants')
+ AND (SELECT rows->0->>'phone'='active' FROM camp_imports WHERE kind='staff')
+ AND EXISTS(SELECT FROM camp_people WHERE code='N010')`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal(err, ok)
+	}
+}
+
 func TestCampCodes(t *testing.T) {
 	for _, code := range []string{"N001", "N010", "N100", "P001", "P010", "P100", "P999"} {
 		if !codePattern.MatchString(code) {

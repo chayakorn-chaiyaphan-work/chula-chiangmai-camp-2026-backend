@@ -1,11 +1,13 @@
 package camp
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +16,30 @@ import (
 
 var codePattern = regexp.MustCompile("^[NP]([1-9][0-9]{2}|0[1-9][0-9]|00[1-9])$")
 var departments = []string{"GROUP", "ACTIVITY", "NURSE", "WELFARE", "ACADEMIC", "ORGANIZER"}
+
+// Remove only transient payloads. Retain import metadata and the live roster.
+func (api *API) clearExpiredPreviews(ctx context.Context) error {
+	_, err := api.Pool.Exec(ctx, `WITH expired_links AS (
+ DELETE FROM link_previews WHERE viewed_at<=now()-interval '15 minutes'
+ ) UPDATE camp_imports SET rows='[]' WHERE committed_at IS NULL
+ AND created_at<=now()-interval '1 day' AND rows<>'[]'::jsonb`)
+	return err
+}
+
+func (api *API) RunPreviewCleanup(ctx context.Context, onError func(error)) {
+	ticker := time.NewTicker(15 * time.Minute)
+	defer ticker.Stop()
+	for {
+		if err := api.clearExpiredPreviews(ctx); err != nil && ctx.Err() == nil {
+			onError(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
 
 func (r *request) newCode(staff bool, reserved []string) (string, error) {
 	prefix := "N"

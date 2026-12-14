@@ -24,7 +24,6 @@ import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/liffdev"
 	linemodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/line"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/participants"
-	profilesmodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/profiles"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/scores"
 	staffmodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/staff"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
@@ -56,7 +55,6 @@ func main() {
 
 	authService := auth.NewService(queries, lineClient, tokenManager)
 	authHandler := auth.NewHandler(authService, cookieManager)
-	campProfileHandler := profilesmodule.NewHandler(queries)
 	participantHandler := participants.NewHandler(queries)
 	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
 	scoreHandler := scores.NewHandler(scores.NewService(pool, queries))
@@ -111,14 +109,9 @@ func main() {
 	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, queries))
 	authenticated.Use(trustedOrigin)
 	authenticated.Post("/auth/logout", authHandler.Logout)
-	authenticated.Get("/profiles/:id", campProfileHandler.Get)
 	authenticated.Post("/register", participantHandler.Register)
-	authenticated.Get("/groups/me", groupHandler.MyGroup)
-	authenticated.Get("/groups/me/profiles", groupHandler.MyGroupProfiles)
-	authenticated.Get("/scoreboard", scoreHandler.Scoreboard)
 	authenticated.Get("/activities", activityHandler.List)
 	authenticated.Post("/activities/:id/check-in", activityHandler.CheckIn)
-	authenticated.Get("/announcements", announcementHandler.ListForUser)
 	staffRoutes := authenticated.Group("/staff", appmiddleware.RequireStaff)
 	staffRoutes.Get("/profiles", staffProfileHandler.List)
 	staffRoutes.Get("/directory", staffProfileHandler.Directory)

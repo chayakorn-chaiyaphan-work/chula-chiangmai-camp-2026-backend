@@ -57,7 +57,6 @@ func main() {
 	participantHandler := participants.NewHandler(queries)
 	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
 	activityHandler := activities.NewHandler(queries)
-	activityAdminHandler := activities.NewAdminHandler(activities.NewService(pool, queries))
 	announcementHandler := admin.NewAnnouncementHandler(admin.NewAnnouncementService(pool, queries, lineClient))
 	adminUserHandler := admin.NewUserHandler(queries)
 	staffProfileHandler := staffmodule.NewProfileHandler(pool, queries)
@@ -119,9 +118,6 @@ func main() {
 	adminRoutes.Post("/groups", groupHandler.Create)
 	adminRoutes.Post("/groups/assign", groupHandler.Assign)
 	adminRoutes.Put("/staff/:id/profile", staffProfileHandler.Update)
-	adminRoutes.Get("/activities", activityAdminHandler.List)
-	adminRoutes.Post("/activities", activityAdminHandler.Create)
-	adminRoutes.Patch("/activities/:id", activityAdminHandler.Update)
 	adminRoutes.Get("/announcements", announcementHandler.ListAdmin)
 	adminRoutes.Post("/announcements", announcementHandler.Publish)
 

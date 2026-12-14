@@ -2,7 +2,6 @@ package camp
 
 import (
 	"errors"
-
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,6 +27,7 @@ func (r *request) newCode(staff bool, reserved []string) (string, error) {
 	err := r.tx.QueryRow(r.ctx, `SELECT candidate FROM (
  SELECT n,$1::text||lpad(n::text,3,'0') AS candidate FROM generate_series(1,999) n
 ) candidates WHERE NOT EXISTS(SELECT FROM camp_people WHERE code=candidate)
+AND NOT EXISTS(SELECT FROM retired_roster_codes WHERE code=candidate)
 AND candidate<>ALL(coalesce($2::text[],'{}')) ORDER BY n LIMIT 1`, prefix, reserved).Scan(&code)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", response.Conflict("CODE_LIMIT", "all 999 codes are assigned", nil)
@@ -76,9 +76,9 @@ func template(r *request) (any, error) {
 }
 
 type importRow struct {
-	ID, Code, Group string
-	Departments     []string
-	Profile         object
+	ID, Code, Group, Version string
+	Departments              []string
+	Profile                  object
 }
 
 func parseRow(kind string, values []string) (importRow, string) {
@@ -177,8 +177,9 @@ func preview(r *request) (any, error) {
 				personType = "staff"
 			}
 			var count int
-			err = r.tx.QueryRow(r.ctx, `SELECT count(*),coalesce(min(id::text),'') FROM camp_people WHERE kind=$1 AND
- (($2::text<>'' AND code=$2) OR ($2='' AND profile->>'firstName'=$3 AND profile->>'lastName'=$4 AND coalesce(profile->>'school','')=coalesce($5::text,'')))`, personType, item.Code, item.Profile["firstName"], item.Profile["lastName"], item.Profile["school"]).Scan(&count, &item.ID)
+			var retired bool
+			err = r.tx.QueryRow(r.ctx, `SELECT count(*),coalesce(min(id::text),''),coalesce(min(xmin::text),''),EXISTS(SELECT FROM retired_roster_codes WHERE code=$2) FROM camp_people WHERE kind=$1 AND
+ (($2::text<>'' AND code=$2) OR ($2='' AND profile->>'firstName'=$3 AND profile->>'lastName'=$4 AND coalesce(profile->>'school','')=coalesce($5::text,'')))`, personType, item.Code, item.Profile["firstName"], item.Profile["lastName"], item.Profile["school"]).Scan(&count, &item.ID, &item.Version, &retired)
 			if err != nil {
 				return nil, err
 			}
@@ -189,7 +190,7 @@ func preview(r *request) (any, error) {
 			if key == "" {
 				key = strings.Join([]string{item.Profile["firstName"].(string), item.Profile["lastName"].(string), text(item.Profile, "school")}, "/")
 			}
-			if count > 1 || seen[key] || kind == "faculty_results" && count == 0 {
+			if retired || count > 1 || seen[key] || kind == "faculty_results" && count == 0 {
 				bad = "code"
 			}
 			seen[key] = true
@@ -237,6 +238,16 @@ func commitImport(r *request) (any, error) {
 		}
 	}
 	for _, row := range rows {
+		if row.ID != "" {
+			var version string
+			err = r.tx.QueryRow(r.ctx, "SELECT xmin::text FROM camp_people WHERE id=$1 AND purged_at IS NULL FOR UPDATE", row.ID).Scan(&version)
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && version != row.Version {
+				return nil, response.Conflict("STALE_IMPORT", "roster changed; preview again", nil)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
 		if kind == "faculty_results" {
 			err = r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
 		} else if row.ID != "" {

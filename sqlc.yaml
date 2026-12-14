@@ -16,6 +16,7 @@ sql:
       - "migrations/000011_push.up.sql"
       - "migrations/000012_accounts.up.sql"
       - "migrations/000013_numbered_codes.up.sql"
+      - "migrations/000014_roster_guards.up.sql"
     gen:
       go:
         package: "store"

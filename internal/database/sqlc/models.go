@@ -241,6 +241,10 @@ type PresenceEvent struct {
 	Checkin   *uuid.UUID  `json:"checkin"`
 }
 
+type RetiredRosterCode struct {
+	Code string `json:"code"`
+}
+
 type Round struct {
 	ID       uuid.UUID `json:"id"`
 	CampDay  int32     `json:"campDay"`

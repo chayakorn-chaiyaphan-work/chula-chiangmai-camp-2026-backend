@@ -22,10 +22,13 @@ func TestNumberedCodes(t *testing.T) {
 	}
 	path := "/admin/participants/" + id + "/regenerate-code"
 	old := `{"code":"N010"}`
+	f.call(f.participant, "POST", "/link/preview", old, 200)
+	f.exec("UPDATE camp_people SET profile=profile||'{\"nickname\":\"Changed\"}'")
+	f.call(f.participant, "POST", "/link/confirm", old, 409)
 	if f.call(f.admin, "POST", path, "", 200).(object)["camperCode"] != "N001" {
 		t.Fatal("expected N001")
 	}
 	f.call(f.participant, "POST", "/link/confirm", old, 404)
-	f.exec(`INSERT INTO camp_people(kind,code,profile) SELECT 'participant','N'||lpad(n::text,3,'0'),'{}' FROM generate_series(2,999) n`)
+	f.exec(`INSERT INTO camp_people(kind,code,profile) SELECT 'participant','N'||lpad(n::text,3,'0'),'{}' FROM generate_series(2,999) n WHERE n<>10`)
 	f.call(f.admin, "POST", path, "", 409)
 }

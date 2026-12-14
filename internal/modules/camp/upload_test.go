@@ -60,4 +60,13 @@ func TestExcelUpload(t *testing.T) {
 	f.call(f.participant, "POST", "/link/confirm", `{"code":"N100"}`, 409)
 	f.call(f.participant, "POST", "/link/preview", `{"code":"N100"}`, 200)
 	f.call(f.participant, "POST", "/link/confirm", `{"code":"N100"}`, 200)
+	again := f.upload(f.admin, "/admin/imports/preview", 200)
+	if again["toUpdate"] != float64(3) {
+		t.Fatal(again)
+	}
+	f.exec("UPDATE camp_people SET code='N500' WHERE code='N100'")
+	f.call(f.admin, "POST", "/admin/imports/"+again["importId"].(string)+"/commit", "", 409)
+	if len(f.upload(f.admin, "/admin/imports/preview", 200)["errors"].([]any)) != 1 {
+		t.Fatal("retired code accepted")
+	}
 }

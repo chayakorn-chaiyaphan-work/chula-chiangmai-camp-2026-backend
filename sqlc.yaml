@@ -2,7 +2,10 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "internal/database/queries"
-    schema: "migrations/000001_init.up.sql"
+    schema:
+      - "migrations/000001_init.up.sql"
+      - "migrations/000002_staff_profiles.up.sql"
+      - "migrations/000003_unified_camp_profiles_and_activity_checkins.up.sql"
     gen:
       go:
         package: "store"
@@ -35,6 +38,10 @@ sql:
               pointer: true
           - db_type: "jsonb"
             nullable: true
+            go_type:
+              import: "encoding/json"
+              type: "RawMessage"
+          - db_type: "jsonb"
             go_type:
               import: "encoding/json"
               type: "RawMessage"

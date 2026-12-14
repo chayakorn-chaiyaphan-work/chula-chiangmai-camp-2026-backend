@@ -19,12 +19,14 @@ import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/activities"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/admin"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/auth"
-	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/buddy"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/camp"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/groups"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/liffdev"
 	linemodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/line"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/participants"
+	profilesmodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/profiles"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/scores"
+	staffmodule "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/staff"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
 )
@@ -33,6 +35,9 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	bootLog := config.NewLogger("production")
+	if err := config.LoadDotEnv(); err != nil {
+		bootLog.Fatal().Err(err).Msg("environment file load failed")
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		bootLog.Fatal().Err(err).Msg("configuration error")
@@ -51,15 +56,16 @@ func main() {
 
 	authService := auth.NewService(queries, lineClient, tokenManager)
 	authHandler := auth.NewHandler(authService, cookieManager)
-	profileHandler := auth.NewProfileHandler(queries)
+	authProfileHandler := auth.NewProfileHandler(queries)
+	campProfileHandler := profilesmodule.NewHandler(queries)
 	participantHandler := participants.NewHandler(queries)
 	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
 	scoreHandler := scores.NewHandler(scores.NewService(pool, queries))
-	buddyHandler := buddy.NewHandler(buddy.NewService(pool, queries))
 	activityHandler := activities.NewHandler(queries)
 	activityAdminHandler := activities.NewAdminHandler(activities.NewService(pool, queries))
 	announcementHandler := admin.NewAnnouncementHandler(admin.NewAnnouncementService(pool, queries, lineClient))
 	adminUserHandler := admin.NewUserHandler(queries)
+	staffProfileHandler := staffmodule.NewProfileHandler(pool, queries)
 	webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
 
 	app := fiber.New(fiber.Config{
@@ -106,23 +112,29 @@ func main() {
 	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, queries))
 	authenticated.Use(trustedOrigin)
 	authenticated.Post("/auth/logout", authHandler.Logout)
-	authenticated.Get("/me", profileHandler.Me)
+	authenticated.Get("/me", authProfileHandler.Me)
+	authenticated.Get("/profiles/:id", campProfileHandler.Get)
 	authenticated.Post("/register", participantHandler.Register)
 	authenticated.Get("/groups/me", groupHandler.MyGroup)
+	authenticated.Get("/groups/me/profiles", groupHandler.MyGroupProfiles)
 	authenticated.Get("/scoreboard", scoreHandler.Scoreboard)
-	authenticated.Get("/buddy/me", buddyHandler.MyBuddy)
 	authenticated.Get("/activities", activityHandler.List)
+	authenticated.Post("/activities/:id/check-in", activityHandler.CheckIn)
 	authenticated.Get("/announcements", announcementHandler.ListForUser)
+	staffRoutes := authenticated.Group("/staff", appmiddleware.RequireStaff)
+	staffRoutes.Get("/profiles", staffProfileHandler.List)
+	staffRoutes.Get("/directory", staffProfileHandler.Directory)
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
+	campAPI := camp.API{Pool: pool}
+	campAPI.Register(authenticated, adminRoutes)
 	adminRoutes.Get("/users", adminUserHandler.List)
 	adminRoutes.Get("/groups", groupHandler.ListAdmin)
 	adminRoutes.Post("/groups", groupHandler.Create)
 	adminRoutes.Post("/groups/assign", groupHandler.Assign)
 	adminRoutes.Get("/scores", scoreHandler.ListAdmin)
 	adminRoutes.Post("/scores", scoreHandler.Add)
-	adminRoutes.Post("/buddy/generate", buddyHandler.Generate)
-	adminRoutes.Get("/buddy/generations", buddyHandler.ListGenerations)
+	adminRoutes.Put("/staff/:id/profile", staffProfileHandler.Update)
 	adminRoutes.Get("/activities", activityAdminHandler.List)
 	adminRoutes.Post("/activities", activityAdminHandler.Create)
 	adminRoutes.Patch("/activities/:id", activityAdminHandler.Update)

@@ -25,11 +25,12 @@ type Activity struct {
 }
 
 type ActivityCheckin struct {
-	ID            uuid.UUID `json:"id"`
-	ActivityID    uuid.UUID `json:"activityId"`
-	ParticipantID uuid.UUID `json:"participantId"`
-	CheckedInBy   uuid.UUID `json:"checkedInBy"`
-	CheckedInAt   time.Time `json:"checkedInAt"`
+	ID          uuid.UUID  `json:"id"`
+	ActivityID  uuid.UUID  `json:"activityId"`
+	CheckedInBy uuid.UUID  `json:"checkedInBy"`
+	CheckedInAt time.Time  `json:"checkedInAt"`
+	UserID      uuid.UUID  `json:"userId"`
+	GroupID     *uuid.UUID `json:"groupId"`
 }
 
 type Announcement struct {
@@ -57,16 +58,6 @@ type AuditLog struct {
 	RequestID   string          `json:"requestId"`
 	IpAddress   string          `json:"ipAddress"`
 	CreatedAt   time.Time       `json:"createdAt"`
-}
-
-type BuddyPair struct {
-	ID           uuid.UUID `json:"id"`
-	GenerationID uuid.UUID `json:"generationId"`
-	BuddyGroupID uuid.UUID `json:"buddyGroupId"`
-	Scope        string    `json:"scope"`
-	UserID       uuid.UUID `json:"userId"`
-	GeneratedBy  uuid.UUID `json:"generatedBy"`
-	CreatedAt    time.Time `json:"createdAt"`
 }
 
 type Department struct {
@@ -114,6 +105,7 @@ type Participant struct {
 	RegistrationStatus    string    `json:"registrationStatus"`
 	CreatedAt             time.Time `json:"createdAt"`
 	UpdatedAt             time.Time `json:"updatedAt"`
+	FoodAllergies         string    `json:"foodAllergies"`
 }
 
 type ScoreEvent struct {
@@ -125,6 +117,17 @@ type ScoreEvent struct {
 	CreatedBy  uuid.UUID  `json:"createdBy"`
 	ReversalOf *uuid.UUID `json:"reversalOf"`
 	CreatedAt  time.Time  `json:"createdAt"`
+}
+
+type StaffProfile struct {
+	UserID              uuid.UUID       `json:"userId"`
+	ContactChannels     json.RawMessage `json:"contactChannels"`
+	FoodAllergies       string          `json:"foodAllergies"`
+	DietaryRequirements string          `json:"dietaryRequirements"`
+	Religion            string          `json:"religion"`
+	OtherInformation    string          `json:"otherInformation"`
+	CreatedAt           time.Time       `json:"createdAt"`
+	UpdatedAt           time.Time       `json:"updatedAt"`
 }
 
 type StaffRole struct {

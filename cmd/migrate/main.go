@@ -6,12 +6,16 @@ import (
 	"os"
 	"strings"
 
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/config"
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 )
 
 func main() {
+	if err := config.LoadDotEnv(); err != nil {
+		fatal("load environment file: %v", err)
+	}
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if databaseURL == "" {
 		fatal("DATABASE_URL is required")

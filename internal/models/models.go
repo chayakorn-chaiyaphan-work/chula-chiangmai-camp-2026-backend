@@ -6,9 +6,6 @@ const (
 	RoleParticipant = "participant"
 	RoleStaff       = "staff"
 	RoleAdmin       = "admin"
-
-	BuddyScopeParticipant = "participant"
-	BuddyScopeStaff       = "staff"
 )
 
 type Principal struct {

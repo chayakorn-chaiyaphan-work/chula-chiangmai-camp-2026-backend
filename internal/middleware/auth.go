@@ -115,6 +115,17 @@ func RequireAdmin(c fiber.Ctx) error {
 	return c.Next()
 }
 
+func RequireStaff(c fiber.Ctx) error {
+	principal, ok := PrincipalFrom(c)
+	if !ok {
+		return response.Unauthorized("authentication required")
+	}
+	if principal.Role != models.RoleStaff && principal.Role != models.RoleAdmin {
+		return response.Forbidden("staff role required")
+	}
+	return c.Next()
+}
+
 func PrincipalFrom(c fiber.Ctx) (*models.Principal, bool) {
 	principal, ok := c.Locals(principalKey).(*models.Principal)
 	return principal, ok && principal != nil

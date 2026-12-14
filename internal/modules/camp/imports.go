@@ -1,0 +1,245 @@
+package camp
+
+import (
+	"crypto/rand"
+	"errors"
+	"math/big"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
+	"github.com/jackc/pgx/v5"
+	"github.com/xuri/excelize/v2"
+)
+
+const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+var codePattern = regexp.MustCompile("^(CC|ST)-[" + alphabet + "]{5}$")
+var departments = []string{"GROUP", "ACTIVITY", "NURSE", "WELFARE", "ACADEMIC", "ORGANIZER"}
+
+func newCode(staff bool) (string, error) {
+	prefix := "CC-"
+	if staff {
+		prefix = "ST-"
+	}
+	for i := 0; i < 5; i++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		prefix += string(alphabet[n.Int64()])
+	}
+	return prefix, nil
+}
+
+func columns(kind string) []string {
+	fields := strings.Fields("code firstName lastName nickname phone emergencyContactName emergencyContactPhone religion dietType foodAllergies medicalConditions drugAllergies groupCode")
+	switch kind {
+	case "participants":
+		return append(fields, "school", "grade")
+	case "staff":
+		return append(fields, "faculty", "academicYear", "departments")
+	case "faculty_results":
+		return []string{"code", "faculty1", "faculty2", "faculty3"}
+	}
+	return nil
+}
+func workbook(r *request, name string, headers []string, rows [][]any) (any, error) {
+	file := excelize.NewFile()
+	defer file.Close()
+	if err := file.SetSheetRow("Sheet1", "A1", &headers); err != nil {
+		return nil, err
+	}
+	for i, row := range rows {
+		if err := file.SetSheetRow("Sheet1", "A"+strconv.Itoa(i+2), &row); err != nil {
+			return nil, err
+		}
+	}
+	data, err := file.WriteToBuffer()
+	if err != nil {
+		return nil, err
+	}
+	r.Attachment(name + ".xlsx")
+	r.Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	return nil, r.Send(data.Bytes())
+}
+func template(r *request) (any, error) {
+	kind := r.Query("type")
+	fields := columns(kind)
+	if fields == nil {
+		return nil, invalid("type")
+	}
+	return workbook(r, kind, fields, nil)
+}
+
+type importRow struct {
+	ID, Code, Group string
+	Departments     []string
+	Profile         object
+}
+
+func parseRow(kind string, values []string) (importRow, string) {
+	fields := columns(kind)
+	item := importRow{Profile: object{}, Departments: []string{}}
+	for i, key := range fields {
+		value := ""
+		if i < len(values) {
+			value = strings.TrimSpace(values[i])
+		}
+		switch key {
+		case "code":
+			item.Code = strings.ToUpper(value)
+			if value != "" && (!codePattern.MatchString(item.Code) || strings.HasPrefix(item.Code, "ST-") != (kind == "staff")) {
+				return item, key
+			}
+			if kind == "faculty_results" && value == "" {
+				return item, key
+			}
+		case "groupCode":
+			item.Group = value
+		case "departments":
+			for _, d := range strings.Split(value, ",") {
+				d = strings.TrimSpace(d)
+				if !slices.Contains(departments, d) {
+					return item, key
+				}
+				item.Departments = append(item.Departments, d)
+			}
+		case "academicYear":
+			year, err := strconv.Atoi(value)
+			if err != nil || year < 1 || year > 10 {
+				return item, key
+			}
+			item.Profile[key] = year
+		default:
+			switch key {
+			case "firstName", "lastName", "nickname", "phone", "school", "grade", "emergencyContactName", "emergencyContactPhone":
+				if value == "" {
+					return item, key
+				}
+			case "dietType":
+				if !slices.Contains([]string{"none", "halal", "vegetarian", "jay"}, value) {
+					return item, key
+				}
+			}
+			item.Profile[key] = value
+		}
+	}
+	if kind == "staff" && item.Group != "" && !slices.Contains(item.Departments, "GROUP") {
+		return item, "groupCode"
+	}
+	return item, ""
+}
+func preview(r *request) (any, error) {
+	kind := r.FormValue("type")
+	fields := columns(kind)
+	if fields == nil {
+		return nil, invalid("type")
+	}
+	header, err := r.FormFile("file")
+	if err != nil {
+		return nil, invalid("file")
+	}
+	stream, err := header.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	book, err := excelize.OpenReader(stream, excelize.Options{UnzipSizeLimit: 32 << 20, UnzipXMLSizeLimit: 8 << 20})
+	if err != nil {
+		return nil, invalid("file")
+	}
+	defer book.Close()
+	rows, err := book.GetRows(book.GetSheetName(0))
+	if err != nil || len(rows) < 2 || !slices.Equal(rows[0], fields) {
+		return nil, invalid("headers")
+	}
+	valid := []importRow{}
+	problems := []object{}
+	updates := 0
+	seen := map[string]bool{}
+	for i, values := range rows[1:] {
+		item, bad := parseRow(kind, values)
+		if bad == "" && item.Group != "" {
+			err = r.tx.QueryRow(r.ctx, "SELECT id::text FROM groups WHERE code=$1", item.Group).Scan(&item.Group)
+			if errors.Is(err, pgx.ErrNoRows) {
+				bad = "groupCode"
+			} else if err != nil {
+				return nil, err
+			}
+		}
+		if bad == "" {
+			personType := "participant"
+			if kind == "staff" {
+				personType = "staff"
+			}
+			var count int
+			err = r.tx.QueryRow(r.ctx, `SELECT count(*),coalesce(min(id::text),'') FROM camp_people WHERE kind=$1 AND
+ (($2::text<>'' AND code=$2) OR ($2='' AND profile->>'firstName'=$3 AND profile->>'lastName'=$4 AND coalesce(profile->>'school','')=coalesce($5::text,'')))`, personType, item.Code, item.Profile["firstName"], item.Profile["lastName"], item.Profile["school"]).Scan(&count, &item.ID)
+			if err != nil {
+				return nil, err
+			}
+			key := item.ID
+			if key == "" {
+				key = item.Code
+			}
+			if key == "" {
+				key = strings.Join([]string{item.Profile["firstName"].(string), item.Profile["lastName"].(string), text(item.Profile, "school")}, "/")
+			}
+			if count > 1 || seen[key] || kind == "faculty_results" && count == 0 {
+				bad = "code"
+			}
+			seen[key] = true
+		}
+		if bad != "" {
+			problems = append(problems, object{"row": i + 2, "field": bad, "message": "invalid, duplicate or ambiguous value"})
+			continue
+		}
+		if item.ID != "" {
+			updates++
+		}
+		valid = append(valid, item)
+	}
+	var id string
+	err = r.tx.QueryRow(r.ctx, `INSERT INTO camp_imports(actor,kind,rows) VALUES($1,$2,$3::jsonb) RETURNING id::text`, r.UserID, kind, valid).Scan(&id)
+	return object{"type": kind, "importId": id, "total": len(rows) - 1, "toCreate": len(valid) - updates, "toUpdate": updates, "errors": problems}, err
+}
+func text(o object, key string) string { v, _ := o[key].(string); return strings.TrimSpace(v) }
+func commitImport(r *request) (any, error) {
+	opts := struct{ GenerateCodes bool }{true}
+	if len(r.Body()) > 0 {
+		if err := response.DecodeJSON(r, &opts); err != nil {
+			return nil, err
+		}
+	}
+	var rows []importRow
+	var kind string
+	err := r.tx.QueryRow(r.ctx, `UPDATE camp_imports SET committed_at=now() WHERE id=$1 AND actor=$2 AND committed_at IS NULL AND created_at>now()-interval '1 day' RETURNING kind,rows`, r.id(), r.UserID).Scan(&kind, &rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if kind == "faculty_results" {
+			err = r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
+		} else if row.ID != "" {
+			err = r.exec(`UPDATE camp_people SET profile=$2::jsonb, departments=$3::text[], group_id=nullif($4,'')::uuid WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
+		} else {
+			if row.Code == "" && opts.GenerateCodes {
+				row.Code, err = newCode(kind == "staff")
+				if err != nil {
+					return nil, err
+				}
+			}
+			err = r.exec(`INSERT INTO camp_people(kind,code,profile,departments,group_id) VALUES($1,nullif($2,''),$3::jsonb,$4::text[],nullif($5,'')::uuid)`, strings.TrimSuffix(kind, "s"), row.Code, row.Profile, row.Departments, row.Group)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err = r.exec("UPDATE camp_imports SET rows='[]' WHERE id=$1", r.id()); err != nil {
+		return nil, err
+	}
+	return object{"imported": len(rows)}, nil
+}

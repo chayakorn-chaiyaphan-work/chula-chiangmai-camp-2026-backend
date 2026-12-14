@@ -1,0 +1,120 @@
+package camp
+
+import (
+	"context"
+	"errors"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/models"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"net/http"
+)
+
+type API struct{ Pool *pgxpool.Pool }
+type request struct {
+	fiber.Ctx
+	ctx context.Context
+	tx  pgx.Tx
+	*models.Principal
+}
+type action func(*request) (any, error)
+type object = map[string]any
+
+func (api *API) handle(fn action) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		p, ok := middleware.PrincipalFrom(c)
+		if !ok {
+			return response.Unauthorized("authentication required")
+		}
+		ctx := c.Context()
+		tx, err := api.Pool.Begin(ctx)
+		if err != nil {
+			return response.Internal(err)
+		}
+		defer tx.Rollback(ctx)
+		r := &request{c, ctx, tx, p}
+		data, err := fn(r)
+		if err != nil {
+			return apiError(err)
+		}
+		if c.Method() != "GET" || p.ActorID != p.UserID {
+			kind := "change"
+			if c.Method() == "GET" {
+				kind = "view"
+			}
+			if err = r.audit(kind, c.Route().Path, c.Params("id"), ""); err != nil {
+				return response.Internal(err)
+			}
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return apiError(err)
+		}
+		if data == nil {
+			return nil
+		}
+		return response.JSON(c, c.Response().StatusCode(), data)
+	}
+}
+func (r *request) audit(kind, action, target, category string) error {
+	_, err := r.tx.Exec(r.ctx, `INSERT INTO camp_audit(actor,viewing_as,kind,action,target,category) VALUES($1,NULLIF($2::uuid,$1::uuid),$3,$4,$5,$6)`, r.ActorID, r.UserID, kind, action, target, category)
+	return err
+}
+func apiError(err error) error {
+	var ae *response.APIError
+	if errors.As(err, &ae) {
+		return ae
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return response.NotFound("NOT_FOUND", "record not found")
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		switch pe.Code {
+		case "23505":
+			return response.Conflict("CONFLICT", "record already exists", nil)
+		case "23503", "23514", "22P02", "22007", "22008", "22003":
+			return invalid("input")
+		}
+	}
+	return response.Internal(err)
+}
+func invalid(field string) error {
+	return response.Validation(object{field: "invalid or missing value"})
+}
+func (r *request) one(query string, args ...any) (object, error) {
+	var obj object
+	err := r.tx.QueryRow(r.ctx, query, args...).Scan(&obj)
+	return obj, err
+}
+func (r *request) list(query string, args ...any) ([]object, error) {
+	rows, err := r.tx.Query(r.ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[object])
+}
+func (r *request) exec(query string, args ...any) error {
+	tag, err := r.tx.Exec(r.ctx, query, args...)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+func (r *request) created(data any, err error) (any, error) {
+	r.Status(http.StatusCreated)
+	return data, err
+}
+func (r *request) id() string { return r.Params("id") }
+func (r *request) noContent(err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return nil, r.SendStatus(204)
+}
+func (r *request) lock(key string) error {
+	_, err := r.tx.Exec(r.ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", key)
+	return err
+}

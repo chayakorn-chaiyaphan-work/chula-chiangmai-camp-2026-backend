@@ -29,6 +29,7 @@ type registerRequest struct {
 	Faculty               string `json:"faculty"`
 	AcademicYear          int32  `json:"academicYear"`
 	DietaryRequirements   string `json:"dietaryRequirements"`
+	FoodAllergies         string `json:"foodAllergies"`
 	MedicalNotes          string `json:"medicalNotes"`
 	EmergencyContactName  string `json:"emergencyContactName"`
 	EmergencyContactPhone string `json:"emergencyContactPhone"`
@@ -51,7 +52,7 @@ func (h *Handler) Register(c fiber.Ctx) error {
 		UserID: principal.UserID, FirstName: request.FirstName, LastName: request.LastName,
 		Nickname: request.Nickname, Phone: request.Phone, Faculty: request.Faculty,
 		AcademicYear: request.AcademicYear, DietaryRequirements: request.DietaryRequirements,
-		MedicalNotes: request.MedicalNotes, EmergencyContactName: request.EmergencyContactName,
+		FoodAllergies: request.FoodAllergies, MedicalNotes: request.MedicalNotes, EmergencyContactName: request.EmergencyContactName,
 		EmergencyContactPhone: request.EmergencyContactPhone,
 	})
 	if err != nil {
@@ -67,6 +68,7 @@ func (r *registerRequest) normalize() {
 	r.Phone = strings.TrimSpace(r.Phone)
 	r.Faculty = strings.TrimSpace(r.Faculty)
 	r.DietaryRequirements = strings.TrimSpace(r.DietaryRequirements)
+	r.FoodAllergies = strings.TrimSpace(r.FoodAllergies)
 	r.MedicalNotes = strings.TrimSpace(r.MedicalNotes)
 	r.EmergencyContactName = strings.TrimSpace(r.EmergencyContactName)
 	r.EmergencyContactPhone = strings.TrimSpace(r.EmergencyContactPhone)
@@ -91,6 +93,9 @@ func (r registerRequest) validate() fiber.Map {
 	}
 	if len([]rune(r.DietaryRequirements)) > 1000 {
 		fields["dietaryRequirements"] = "must be at most 1000 characters"
+	}
+	if len([]rune(r.FoodAllergies)) > 1000 {
+		fields["foodAllergies"] = "must be at most 1000 characters"
 	}
 	if len([]rune(r.MedicalNotes)) > 2000 {
 		fields["medicalNotes"] = "must be at most 2000 characters"

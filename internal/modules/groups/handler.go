@@ -23,6 +23,15 @@ func (h *Handler) MyGroup(c fiber.Ctx) error {
 	return response.JSON(c, fiber.StatusOK, group)
 }
 
+func (h *Handler) MyGroupProfiles(c fiber.Ctx) error {
+	principal, _ := middleware.PrincipalFrom(c)
+	profiles, err := h.service.MyGroupProfiles(c.Context(), principal.UserID)
+	if err != nil {
+		return err
+	}
+	return response.JSON(c, fiber.StatusOK, profiles)
+}
+
 func (h *Handler) ListAdmin(c fiber.Ctx) error {
 	rows, err := h.service.ListAdmin(c.Context())
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 )
 
 const getParticipantByUserID = `-- name: GetParticipantByUserID :one
-SELECT id, user_id, first_name, last_name, nickname, phone, faculty, academic_year, dietary_requirements, medical_notes, emergency_contact_name, emergency_contact_phone, registration_status, created_at, updated_at FROM participants WHERE user_id = $1
+SELECT id, user_id, first_name, last_name, nickname, phone, faculty, academic_year, dietary_requirements, medical_notes, emergency_contact_name, emergency_contact_phone, registration_status, created_at, updated_at, food_allergies FROM participants WHERE user_id = $1
 `
 
 func (q *Queries) GetParticipantByUserID(ctx context.Context, userID uuid.UUID) (Participant, error) {
@@ -34,6 +34,7 @@ func (q *Queries) GetParticipantByUserID(ctx context.Context, userID uuid.UUID) 
 		&i.RegistrationStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FoodAllergies,
 	)
 	return i, err
 }
@@ -41,10 +42,10 @@ func (q *Queries) GetParticipantByUserID(ctx context.Context, userID uuid.UUID) 
 const upsertParticipant = `-- name: UpsertParticipant :one
 INSERT INTO participants (
     user_id, first_name, last_name, nickname, phone, faculty, academic_year,
-    dietary_requirements, medical_notes, emergency_contact_name,
+    dietary_requirements, food_allergies, medical_notes, emergency_contact_name,
     emergency_contact_phone, registration_status
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'registered')
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'registered')
 ON CONFLICT (user_id) DO UPDATE SET
     first_name = EXCLUDED.first_name,
     last_name = EXCLUDED.last_name,
@@ -53,11 +54,12 @@ ON CONFLICT (user_id) DO UPDATE SET
     faculty = EXCLUDED.faculty,
     academic_year = EXCLUDED.academic_year,
     dietary_requirements = EXCLUDED.dietary_requirements,
+    food_allergies = EXCLUDED.food_allergies,
     medical_notes = EXCLUDED.medical_notes,
     emergency_contact_name = EXCLUDED.emergency_contact_name,
     emergency_contact_phone = EXCLUDED.emergency_contact_phone,
     registration_status = 'registered'
-RETURNING id, user_id, first_name, last_name, nickname, phone, faculty, academic_year, dietary_requirements, medical_notes, emergency_contact_name, emergency_contact_phone, registration_status, created_at, updated_at
+RETURNING id, user_id, first_name, last_name, nickname, phone, faculty, academic_year, dietary_requirements, medical_notes, emergency_contact_name, emergency_contact_phone, registration_status, created_at, updated_at, food_allergies
 `
 
 type UpsertParticipantParams struct {
@@ -69,6 +71,7 @@ type UpsertParticipantParams struct {
 	Faculty               string    `json:"faculty"`
 	AcademicYear          int32     `json:"academicYear"`
 	DietaryRequirements   string    `json:"dietaryRequirements"`
+	FoodAllergies         string    `json:"foodAllergies"`
 	MedicalNotes          string    `json:"medicalNotes"`
 	EmergencyContactName  string    `json:"emergencyContactName"`
 	EmergencyContactPhone string    `json:"emergencyContactPhone"`
@@ -84,6 +87,7 @@ func (q *Queries) UpsertParticipant(ctx context.Context, arg UpsertParticipantPa
 		arg.Faculty,
 		arg.AcademicYear,
 		arg.DietaryRequirements,
+		arg.FoodAllergies,
 		arg.MedicalNotes,
 		arg.EmergencyContactName,
 		arg.EmergencyContactPhone,
@@ -105,6 +109,7 @@ func (q *Queries) UpsertParticipant(ctx context.Context, arg UpsertParticipantPa
 		&i.RegistrationStatus,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.FoodAllergies,
 	)
 	return i, err
 }

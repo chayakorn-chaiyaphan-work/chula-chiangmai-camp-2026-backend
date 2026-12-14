@@ -12,6 +12,7 @@ import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database"
 	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/models"
+	commonprofiles "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/profiles"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 )
 
@@ -143,6 +144,29 @@ func (s *Service) MyGroup(ctx context.Context, userID uuid.UUID) (*GroupView, er
 		}
 	}
 	return view, nil
+}
+
+func (s *Service) MyGroupProfiles(ctx context.Context, userID uuid.UUID) (commonprofiles.GroupProfilesResult, error) {
+	result := commonprofiles.GroupProfilesResult{Members: []commonprofiles.PersonSummary{}}
+	membership, err := s.queries.GetGroupMembershipForUser(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return result, nil
+	}
+	if err != nil {
+		return result, response.Internal(fmt.Errorf("load current group for profiles: %w", err))
+	}
+	profiles, err := s.queries.ListCampProfileSummariesByGroupID(ctx, membership.GroupID)
+	if err != nil {
+		return result, response.Internal(fmt.Errorf("list profile summaries for current group: %w", err))
+	}
+	result.Group = &commonprofiles.GroupView{
+		ID: membership.GroupID, Code: membership.GroupCode, Name: membership.GroupName,
+		MemberType: membership.MemberType,
+	}
+	for _, profile := range profiles {
+		result.Members = append(result.Members, commonprofiles.FromGroupSummaryRow(profile))
+	}
+	return result, nil
 }
 
 func (s *Service) ListAdmin(ctx context.Context) ([]store.ListGroupsForAdminRow, error) {

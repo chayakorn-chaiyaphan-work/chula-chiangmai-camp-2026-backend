@@ -54,6 +54,34 @@ func (q *Queries) CreateActivity(ctx context.Context, arg CreateActivityParams) 
 	return i, err
 }
 
+const createActivityCheckin = `-- name: CreateActivityCheckin :one
+INSERT INTO activity_checkins (activity_id, user_id, group_id, checked_in_by)
+SELECT $1, gm.user_id, gm.group_id, gm.user_id
+FROM group_members gm
+WHERE gm.user_id = $2 AND gm.group_id = $3
+RETURNING id, activity_id, checked_in_by, checked_in_at, user_id, group_id
+`
+
+type CreateActivityCheckinParams struct {
+	ActivityID uuid.UUID `json:"activityId"`
+	UserID     uuid.UUID `json:"userId"`
+	GroupID    uuid.UUID `json:"groupId"`
+}
+
+func (q *Queries) CreateActivityCheckin(ctx context.Context, arg CreateActivityCheckinParams) (ActivityCheckin, error) {
+	row := q.db.QueryRow(ctx, createActivityCheckin, arg.ActivityID, arg.UserID, arg.GroupID)
+	var i ActivityCheckin
+	err := row.Scan(
+		&i.ID,
+		&i.ActivityID,
+		&i.CheckedInBy,
+		&i.CheckedInAt,
+		&i.UserID,
+		&i.GroupID,
+	)
+	return i, err
+}
+
 const getActivityByID = `-- name: GetActivityByID :one
 SELECT id, name, description, location, starts_at, ends_at, status, created_by, created_at, updated_at FROM activities WHERE id = $1
 `

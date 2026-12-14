@@ -39,7 +39,6 @@ func TestAdminReadQueriesAgainstPostgres(t *testing.T) {
 		{"groups", func(ctx context.Context) error { _, err := queries.ListGroupsForAdmin(ctx); return err }},
 		{"users", func(ctx context.Context) error { _, err := queries.ListUsersForAdmin(ctx); return err }},
 		{"score events", func(ctx context.Context) error { _, err := queries.ListScoreEventsForAdmin(ctx); return err }},
-		{"buddy generations", func(ctx context.Context) error { _, err := queries.ListBuddyGenerationMembers(ctx); return err }},
 		{"activities", func(ctx context.Context) error { _, err := queries.ListAllActivities(ctx); return err }},
 		{"announcements", func(ctx context.Context) error { _, err := queries.ListAllAnnouncements(ctx); return err }},
 	}

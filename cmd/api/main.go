@@ -67,7 +67,7 @@ func main() {
 
 	app := fiber.New(fiber.Config{
 		AppName:      "chula-chiangmai-camp-api",
-		BodyLimit:    1 << 20,
+		BodyLimit:    42 << 20,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  60 * time.Second,

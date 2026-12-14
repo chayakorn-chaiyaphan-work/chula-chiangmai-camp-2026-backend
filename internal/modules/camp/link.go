@@ -1,0 +1,73 @@
+package camp
+
+import (
+	"errors"
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
+	"github.com/jackc/pgx/v5"
+	"strings"
+)
+
+const groupJSON = `jsonb_build_object('id',g.id,'code',g.code,'name',g.name,'color',g.color)`
+
+func me(r *request) (any, error) {
+	return r.one(`SELECT jsonb_build_object('user',jsonb_build_object('id',u.id,'displayName',u.display_name,'pictureUrl',u.picture_url,'role',u.role),
+ 'linked',p.id IS NOT NULL OR u.role<>'participant','features',s.settings->'features','impersonating',CASE WHEN $2::uuid<>u.id THEN jsonb_build_object('userId',u.id) END,
+ 'participant',CASE WHEN p.kind='participant' THEN p.profile||jsonb_build_object('id',p.id,'camperCode',p.code,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END) END,
+ 'staff',CASE WHEN u.role<>'participant' THEN coalesce(p.profile,'{}')||jsonb_build_object('id',p.id,'staffCode',p.code,'departments',coalesce(p.departments,'{}'),'groupId',g.id,'lineLinkedAt',p.linked_at) END)
+ FROM users u LEFT JOIN camp_people p ON p.user_id=u.id LEFT JOIN groups g ON g.id=p.group_id CROSS JOIN camp_settings s WHERE u.id=$1`, r.UserID, r.ActorID)
+}
+
+func link(r *request) (any, error) {
+	if r.Role != "participant" {
+		return nil, response.Forbidden("participant required")
+	}
+	var input struct{ Code string }
+	if err := response.DecodeJSON(r, &input); err != nil {
+		return nil, err
+	}
+	code := strings.ToUpper(strings.TrimSpace(input.Code))
+	if err := r.lock("link:" + r.UserID.String()); err != nil {
+		return nil, err
+	}
+	if err := r.lock("link-ip:" + r.IP()); err != nil {
+		return nil, err
+	}
+	var linked bool
+	var tries int
+	err := r.tx.QueryRow(r.ctx, `SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1), (SELECT count(*) FROM link_attempts WHERE (account=$1 OR ip=$2) AND attempted_at>now()-interval '15 minutes')`, r.UserID, r.IP()).Scan(&linked, &tries)
+	if err != nil {
+		return nil, err
+	}
+	if linked {
+		return nil, response.Conflict("ALREADY_LINKED", "account already linked", nil)
+	}
+	if tries >= 5 {
+		return nil, &response.APIError{Status: 429, Code: "TOO_MANY_ATTEMPTS", Message: "try again later", Details: object{"retryAfterSeconds": 900}}
+	}
+	var taken bool
+	var info object
+	err = r.tx.QueryRow(r.ctx, `SELECT p.user_id IS NOT NULL,jsonb_build_object('firstName',profile->>'firstName','lastName',profile->>'lastName','nickname',profile->>'nickname','school',profile->>'school','groupName',g.name,'maskedCode','CC-***'||right(p.code,2))
+ FROM camp_people p LEFT JOIN groups g ON g.id=p.group_id WHERE p.code=$1 AND p.kind='participant' AND NOT suspended AND purged_at IS NULL FOR UPDATE OF p`, code).Scan(&taken, &info)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if err != nil || taken {
+		if err = r.exec("INSERT INTO link_attempts(account,ip) VALUES($1,$2)", r.UserID, r.IP()); err != nil {
+			return nil, err
+		}
+		if err = r.tx.Commit(r.ctx); err != nil {
+			return nil, err
+		}
+		if taken {
+			return nil, response.Conflict("CODE_ALREADY_LINKED", "code already linked", nil)
+		}
+		return nil, response.NotFound("CODE_NOT_FOUND", "unknown code")
+	}
+	if r.Path() == "/link/preview" {
+		return info, nil
+	}
+	if err = r.exec("UPDATE camp_people SET user_id=$1,linked_at=now() WHERE code=$2 AND user_id IS NULL", r.UserID, code); err != nil {
+		return nil, err
+	}
+	return me(r)
+}

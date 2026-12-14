@@ -56,7 +56,6 @@ func main() {
 
 	authService := auth.NewService(queries, lineClient, tokenManager)
 	authHandler := auth.NewHandler(authService, cookieManager)
-	authProfileHandler := auth.NewProfileHandler(queries)
 	campProfileHandler := profilesmodule.NewHandler(queries)
 	participantHandler := participants.NewHandler(queries)
 	groupHandler := groups.NewHandler(groups.NewService(pool, queries))
@@ -112,7 +111,6 @@ func main() {
 	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, queries))
 	authenticated.Use(trustedOrigin)
 	authenticated.Post("/auth/logout", authHandler.Logout)
-	authenticated.Get("/me", authProfileHandler.Me)
 	authenticated.Get("/profiles/:id", campProfileHandler.Get)
 	authenticated.Post("/register", participantHandler.Register)
 	authenticated.Get("/groups/me", groupHandler.MyGroup)

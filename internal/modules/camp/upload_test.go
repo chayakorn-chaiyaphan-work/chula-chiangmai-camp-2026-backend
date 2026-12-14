@@ -7,10 +7,11 @@ import (
 	"image/png"
 	"mime/multipart"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 )
 
-func (f *fixture) upload(user, path string, status int) object {
+func (f *fixture) upload(user, path string, status int, staff ...[]string) object {
 	f.t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
@@ -20,19 +21,29 @@ func (f *fixture) upload(user, path string, status int) object {
 		}
 	}
 	if path == "/admin/imports/preview" {
-		check(w.WriteField("type", "participants"))
+		kind := "participants"
+		if len(staff) > 0 {
+			kind = "staff"
+		}
+		check(w.WriteField("type", kind))
 		part, err := w.CreateFormFile("file", "people.xlsx")
 		check(err)
 		book := excelize.NewFile()
 		defer book.Close()
-		headers := columns("participants")
+		headers := columns(kind)
 		row := []string{"N100", "A", "B", "Test", "123", "Contact", "456", "", "none", "", "", "", "G", "School", "Grade"}
 		check(book.SetSheetRow("Sheet1", "A1", &headers))
-		check(book.SetSheetRow("Sheet1", "A2", &row))
-		row[0], row[1] = "", "Auto"
-		check(book.SetSheetRow("Sheet1", "A3", &row))
-		row[0], row[1] = "N001", "Explicit"
-		check(book.SetSheetRow("Sheet1", "A4", &row))
+		if len(staff) > 0 {
+			for i, person := range staff {
+				check(book.SetSheetRow("Sheet1", "A"+strconv.Itoa(i+2), &person))
+			}
+		} else {
+			check(book.SetSheetRow("Sheet1", "A2", &row))
+			row[0], row[1] = "", "Auto"
+			check(book.SetSheetRow("Sheet1", "A3", &row))
+			row[0], row[1] = "N001", "Explicit"
+			check(book.SetSheetRow("Sheet1", "A4", &row))
+		}
 		check(book.Write(part))
 	} else {
 		part, err := w.CreateFormFile("images", "test.png")
@@ -43,6 +54,28 @@ func (f *fixture) upload(user, path string, status int) object {
 	req := httptest.NewRequest("POST", path, &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	return f.send(user, req, status).(object)
+}
+func TestMentorPreview(t *testing.T) {
+	f := setup(t)
+	const path = "/admin/imports/preview"
+	a := []string{"P001", "A", "B", "Mentor", "123", "Contact", "456", "", "none", "nuts", "", "", "G", "Science", "2", "GROUP"}
+	b := append([]string(nil), a...)
+	b[0] = "P002"
+	p := f.upload(f.admin, path, 200, a, b)
+	if p["toCreate"] != float64(1) || p["errors"].([]any)[0].(object)["field"] != "groupCode" {
+		t.Fatal(p)
+	}
+	f.call(f.admin, "POST", "/admin/imports/"+p["importId"].(string)+"/commit", "", 200)
+	a[9], a[12] = "", ""
+	p = f.upload(f.admin, path, 200, b, a)
+	if p["toUpdate"] != float64(1) || len(p["errors"].([]any)) != 1 {
+		t.Fatal(p)
+	}
+	f.call(f.admin, "POST", "/admin/imports/"+p["importId"].(string)+"/commit", "", 200)
+	var preserved bool
+	if err := f.pool.QueryRow(t.Context(), "SELECT group_id=$1 AND profile->>'foodAllergies'='nuts' FROM camp_people WHERE code='P001'", f.group).Scan(&preserved); err != nil || !preserved {
+		t.Fatal(err, preserved)
+	}
 }
 func TestExcelUpload(t *testing.T) {
 	f := setup(t)

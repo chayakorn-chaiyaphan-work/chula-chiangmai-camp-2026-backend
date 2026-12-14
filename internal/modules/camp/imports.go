@@ -161,6 +161,7 @@ func preview(r *request) (any, error) {
 	problems := []object{}
 	updates := 0
 	seen := map[string]bool{}
+	mentors := map[string]bool{}
 	for i, values := range rows[1:] {
 		item, bad := parseRow(kind, values)
 		if bad == "" && item.Group != "" {
@@ -193,7 +194,26 @@ func preview(r *request) (any, error) {
 			if retired || count > 1 || seen[key] || kind == "faculty_results" && count == 0 {
 				bad = "code"
 			}
-			seen[key] = true
+			if bad == "" && kind == "staff" {
+				var occupied, missingDepartment bool
+				err = r.tx.QueryRow(r.ctx, `SELECT
+ EXISTS(SELECT FROM camp_people WHERE kind='staff' AND group_id=nullif($1,'')::uuid AND id::text<>$2),
+ EXISTS(SELECT FROM camp_people WHERE id::text=$2 AND group_id IS NOT NULL AND NOT $3::boolean)`,
+					item.Group, item.ID, slices.Contains(item.Departments, "GROUP")).Scan(&occupied, &missingDepartment)
+				if err != nil {
+					return nil, err
+				}
+				if occupied || mentors[item.Group] {
+					bad = "groupCode"
+				} else if missingDepartment {
+					bad = "departments"
+				} else if item.Group != "" {
+					mentors[item.Group] = true
+				}
+			}
+			if bad == "" {
+				seen[key] = true
+			}
 		}
 		if bad != "" {
 			problems = append(problems, object{"row": i + 2, "field": bad, "message": "invalid, duplicate or ambiguous value"})
@@ -251,7 +271,13 @@ func commitImport(r *request) (any, error) {
 		if kind == "faculty_results" {
 			err = r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
 		} else if row.ID != "" {
-			err = r.exec(`UPDATE camp_people SET profile=$2::jsonb, departments=$3::text[], group_id=nullif($4,'')::uuid WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
+			// Blank optional cells preserve existing data. Explicit clearing belongs in profile edits.
+			for key, value := range row.Profile {
+				if value == "" {
+					delete(row.Profile, key)
+				}
+			}
+			err = r.exec(`UPDATE camp_people SET profile=profile||$2::jsonb, departments=$3::text[], group_id=coalesce(nullif($4,'')::uuid,group_id) WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
 		} else {
 			if row.Code == "" && opts.GenerateCodes {
 				row.Code, err = r.newCode(kind == "staff", reserved)

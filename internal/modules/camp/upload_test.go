@@ -53,7 +53,11 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 	check(w.Close())
 	req := httptest.NewRequest("POST", path, &buf)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	return f.send(user, req, status).(object)
+	data := f.send(user, req, status)
+	if status >= 400 {
+		return nil
+	}
+	return data.(object)
 }
 func TestMentorPreview(t *testing.T) {
 	f := setup(t)

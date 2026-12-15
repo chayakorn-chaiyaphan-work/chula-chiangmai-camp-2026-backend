@@ -40,7 +40,7 @@ func (f *fixture) exec(sql string, args ...any) {
 func setup(t *testing.T) *fixture {
 	return setupWithLegacy(t, false)
 }
-func setupWithLegacy(t *testing.T, upgrade bool) *fixture {
+func setupWithLegacy(t *testing.T, upgrade bool, stores ...EvidenceStore) *fixture {
 	if os.Getenv("RUN_DATABASE_INTEGRATION_TEST") != "1" {
 		t.Skip("test postgres required")
 	}
@@ -83,6 +83,9 @@ func setupWithLegacy(t *testing.T, upgrade bool) *fixture {
 	user := f.app.Group("", middleware.Authenticate(f.tokens, store.New(pool)))
 	admin := user.Group("/admin", middleware.RequireAdmin)
 	api := API{Pool: pool, Tokens: f.tokens, Cookies: session.NewCookieManager(false)}
+	if len(stores) > 0 {
+		api.Evidence = stores[0]
+	}
 	api.Register(user, admin)
 	return f
 }
@@ -146,7 +149,8 @@ func TestLinkFlow(t *testing.T) {
 	}
 	f.call(f.participant, "POST", "/link/confirm", body, 200)
 	f.call(f.participant, "POST", "/link/confirm", body, 409)
-	if f.call(f.participant, "GET", "/me", "", 200).(object)["linked"] != true {
+	me := f.call(f.participant, "GET", "/me", "", 200).(object)
+	if me["linked"] != true || me["participant"].(object)["info"].(object)["nickname"] != "Tester" {
 		t.Fatal("missing link")
 	}
 }

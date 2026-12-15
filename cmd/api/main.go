@@ -98,6 +98,12 @@ func main() {
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
 	campAPI := camp.API{Pool: pool, Tokens: tokenManager, Cookies: cookieManager}
+	if bucket := os.Getenv("EVIDENCE_BUCKET"); bucket != "" {
+		campAPI.Evidence, err = camp.NewS3(context.Background(), bucket, os.Getenv("AWS_REGION"))
+		if err != nil {
+			log.Fatal().Err(err).Msg("S3 configuration failed")
+		}
+	}
 	campAPI.Register(authenticated, adminRoutes)
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	defer stopQueue()

@@ -12,15 +12,20 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"log/slog"
 	"net/http"
+	"time"
 )
 
 type API struct {
-	Pool    *pgxpool.Pool
-	Tokens  *auth.TokenManager
-	Cookies *session.CookieManager
+	Evidence EvidenceStore
+	Pool     *pgxpool.Pool
+	Tokens   *auth.TokenManager
+	Cookies  *session.CookieManager
 }
 type request struct {
+	store    EvidenceStore
+	uploaded []string
 	fiber.Ctx
 	ctx context.Context
 	tx  pgx.Tx
@@ -41,7 +46,22 @@ func (api *API) handle(fn action) fiber.Handler {
 			return response.Internal(err)
 		}
 		defer tx.Rollback(ctx)
-		r := &request{c, ctx, tx, p}
+		r := &request{Ctx: c, ctx: ctx, tx: tx, Principal: p, store: api.Evidence}
+		// Before COMMIT we know that a failed submission has no durable references.
+		// After sending COMMIT its outcome can be ambiguous. Never delete on timeout.
+		committing := false
+		defer func() {
+			if committing || len(r.uploaded) == 0 {
+				return
+			}
+			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			for _, key := range r.uploaded {
+				if err := r.store.Delete(cleanup, key); err != nil {
+					slog.Warn("failed to clean up evidence", "key", key, "error", err)
+				}
+			}
+		}()
 		var suspended, closed, linked bool
 		if err := tx.QueryRow(ctx, "SELECT coalesce(p.suspended,false),s.closed_at IS NOT NULL,p.id IS NOT NULL FROM camp_settings s LEFT JOIN camp_people p ON p.user_id=$1 AND p.purged_at IS NULL", p.UserID).Scan(&suspended, &closed, &linked); err != nil {
 			return response.Internal(err)
@@ -72,6 +92,7 @@ func (api *API) handle(fn action) fiber.Handler {
 				return response.Internal(err)
 			}
 		}
+		committing = true
 		if err = tx.Commit(ctx); err != nil {
 			return apiError(err)
 		}

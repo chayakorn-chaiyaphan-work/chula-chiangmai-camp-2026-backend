@@ -139,10 +139,11 @@ type Department struct {
 }
 
 type EvidenceImage struct {
-	ID           uuid.UUID  `json:"id"`
-	SubmissionID *uuid.UUID `json:"submissionId"`
-	Mime         string     `json:"mime"`
-	Content      []byte     `json:"content"`
+	ID           uuid.UUID   `json:"id"`
+	SubmissionID *uuid.UUID  `json:"submissionId"`
+	Mime         string      `json:"mime"`
+	Content      []byte      `json:"content"`
+	ObjectKey    pgtype.Text `json:"objectKey"`
 }
 
 type FacultyResult struct {

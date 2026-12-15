@@ -2,6 +2,7 @@ package camp
 
 import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"io"
 	"net/http"
@@ -75,7 +76,17 @@ func submit(r *request) (any, error) {
 		if !slices.Contains([]string{"image/jpeg", "image/png", "image/webp", "image/heic"}, mime) {
 			return nil, invalid("images")
 		}
-		if err = r.exec("INSERT INTO evidence_images(submission_id,mime,content) VALUES($1,$2,$3)", id, mime, data); err != nil {
+		if r.store != nil {
+			key := "evidence/" + uuid.NewString()
+			r.uploaded = append(r.uploaded, key)
+			if err = r.store.Put(r.ctx, key, mime, data); err != nil {
+				return nil, err
+			}
+			err = r.exec("INSERT INTO evidence_images(submission_id,mime,object_key) VALUES($1,$2,$3)", id, mime, key)
+		} else {
+			err = r.exec("INSERT INTO evidence_images(submission_id,mime,content) VALUES($1,$2,$3)", id, mime, data)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -84,9 +95,19 @@ func submit(r *request) (any, error) {
 func image(r *request) (any, error) {
 	var data []byte
 	var mime string
-	err := r.tx.QueryRow(r.ctx, `SELECT mime,content FROM evidence_images i JOIN submissions b ON b.id=i.submission_id WHERE i.id=$1 AND ($2::boolean OR b.group_id=(SELECT group_id FROM camp_people WHERE user_id=$3 AND kind='participant'))`, r.id(), r.Role == "admin", r.UserID).Scan(&mime, &data)
+	var key *string
+	err := r.tx.QueryRow(r.ctx, `SELECT mime,content,object_key FROM evidence_images i JOIN submissions b ON b.id=i.submission_id WHERE i.id=$1 AND ($2::boolean OR b.group_id=(SELECT group_id FROM camp_people WHERE user_id=$3 AND kind='participant'))`, r.id(), r.Role == "admin", r.UserID).Scan(&mime, &data, &key)
 	if err != nil {
 		return nil, err
+	}
+	if key != nil {
+		if r.store == nil {
+			return nil, response.NewError(503, "STORAGE_UNAVAILABLE", "evidence store unavailable", nil)
+		}
+		data, err = r.store.Get(r.ctx, *key)
+		if err != nil {
+			return nil, err
+		}
 	}
 	r.Set("Content-Type", mime)
 	return nil, r.Send(data)

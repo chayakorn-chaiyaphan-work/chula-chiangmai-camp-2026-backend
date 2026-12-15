@@ -10,7 +10,7 @@ Production-oriented Go Fiber API for camp registration, LINE LIFF authentication
 - Versioned migrations with `golang-migrate`
 - LINE Login ID-token verification and Messaging API webhook verification
 - Signed JWT session in an `HttpOnly` cookie
-- Docker deployment for AWS App Runner
+- Docker Compose deployment for AWS Lightsail with Caddy and private S3
 
 ## Requirements
 
@@ -26,7 +26,7 @@ Copy `.env.example` to `.env` for local development. Both the API and migration 
 | Variable | Description |
 |---|---|
 | `PORT` | HTTP listen port, normally `8080` |
-| `DATABASE_URL` | Supabase PostgreSQL connection string; prefer the Session pooler for App Runner and use `sslmode=require` |
+| `DATABASE_URL` | Supabase PostgreSQL direct or session pooler URL with verified TLS |
 | `LINE_CHANNEL_ID` | LINE Login channel ID used to verify LIFF ID tokens |
 | `LINE_CHANNEL_SECRET` | Messaging API channel secret used for webhook signatures |
 | `LINE_CHANNEL_ACCESS_TOKEN` | Messaging API channel access token |
@@ -106,7 +106,7 @@ Create groups first. Download GET /admin/imports/template?type=participants, fil
 
 Migration 000014 invalidates pending previews. After deployment, retired roster numbers stay unavailable. Repeat the preview after any roster change affecting the selected person. Blank optional profile and group cells preserve existing values on roster updates. A background task clears expired import payloads and LINE previews on startup and every 15 minutes. This does not purge live records.
 
-Evidence images currently use private PostgreSQL storage behind GET /evidence/:id. Include these bytes in capacity and backup estimates. Camp closure restricts access and retains records. Automatic deletion is disabled pending a retention decision.
+Set `EVIDENCE_BUCKET` and `AWS_REGION` to store new images in private S3. Authenticated GET /evidence/:id also reads existing database images. Camp closure restricts access and retains records. Automatic deletion is disabled pending a retention decision.
 
 Run the [verification steps](docs/plan/verify.md) against a disposable PostgreSQL database. Never point integration tests at production.
 
@@ -128,7 +128,7 @@ go run ./cmd/migrate down
 
 For Supabase, prefer the direct or session-pooler connection for migrations. The runtime pool is compatible with the transaction pooler because named prepared statements are disabled.
 
-## Docker and AWS App Runner
+## Docker and AWS Lightsail
 
 Build and run locally:
 
@@ -137,6 +137,6 @@ docker build -t chula-camp-api .
 docker run --rm -p 8080:8080 --env-file .env chula-camp-api
 ```
 
-The image includes `/app/api`, `/app/migrate`, and `/app/migrations`. Run migrations as a separate deployment step; do not run them automatically in every App Runner replica.
+The image includes `/app/api`, `/app/migrate`, and `/app/migrations`. Run migrations once per release.
 
-Configure App Runner health checks with `/health`, store secrets in AWS Secrets Manager or App Runner secrets, and set the container port to the same value as `PORT`.
+See [the deployment guide](deploy/README.md) for the frontend build, Caddy, Compose, S3 policy, GitHub environments and rollback.

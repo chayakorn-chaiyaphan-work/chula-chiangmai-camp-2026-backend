@@ -1,4 +1,12 @@
 .git
+.agents
+.codex
+.github
+.aws
+deploy
+docs
+**/.env*
+**/*.pem
 .gitignore
 .env
 .env.*

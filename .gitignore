@@ -1,4 +1,7 @@
 .env
+deploy/backend.env
+deploy/*.tar.gz
+deploy/.release*
 .env.*
 !.env.example
 .cache/

@@ -1,0 +1,10 @@
+services:
+  backend:
+    build:
+      context: ..
+  frontend:
+    build:
+      context: ${FRONTEND_DIR:-../../chula-chiangmai-camp-2026-frontend-dev4}
+      args:
+        VITE_LIFF_ID: ${VITE_LIFF_ID:?set VITE_LIFF_ID}
+        VITE_API_BASE_URL: /api

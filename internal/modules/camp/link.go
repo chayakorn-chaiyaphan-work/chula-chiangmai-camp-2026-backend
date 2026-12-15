@@ -11,10 +11,10 @@ const groupJSON = `jsonb_build_object('id',g.id,'code',g.code,'name',g.name,'col
 
 func me(r *request) (any, error) {
 	return r.one(`SELECT jsonb_build_object('user',jsonb_build_object('id',u.id,'displayName',u.display_name,'pictureUrl',u.picture_url,'role',u.role),
- 'linked',p.id IS NOT NULL OR u.role<>'participant','features',s.settings->'features','impersonating',CASE WHEN $2::uuid<>u.id THEN jsonb_build_object('userId',u.id) END,
- 'participant',CASE WHEN p.kind='participant' THEN p.profile||jsonb_build_object('id',p.id,'camperCode',p.code,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END) END,
- 'staff',CASE WHEN u.role<>'participant' THEN coalesce(p.profile,'{}')||jsonb_build_object('id',p.id,'staffCode',p.code,'departments',coalesce(p.departments,'{}'),'groupId',g.id,'lineLinkedAt',p.linked_at) END)
- FROM users u LEFT JOIN camp_people p ON p.user_id=u.id LEFT JOIN groups g ON g.id=p.group_id CROSS JOIN camp_settings s WHERE u.id=$1`, r.UserID, r.ActorID)
+ 'linked',p.id IS NOT NULL OR u.role<>'participant','features',s.settings->'features','impersonating',CASE WHEN $2::uuid<>u.id THEN jsonb_build_object('userId',u.id,'displayName',u.display_name,'role',u.role) END,
+ 'participant',CASE WHEN p.kind='participant' THEN p.profile||jsonb_build_object('id',p.id,'info',p.profile,'camperCode',p.code,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END) END,
+ 'staff',CASE WHEN u.role<>'participant' THEN coalesce(p.profile,'{}')||jsonb_build_object('id',p.id,'profile',p.profile||jsonb_build_object('id',p.id,'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END),'presence',CASE WHEN p.id IS NOT NULL THEN `+presenceItem+` END,'staffCode',p.code,'departments',coalesce(p.departments,'{}'),'groupId',g.id,'lineLinkedAt',p.linked_at) END)
+ FROM users u LEFT JOIN people_status p ON p.user_id=u.id LEFT JOIN groups g ON g.id=p.group_id CROSS JOIN camp_settings s WHERE u.id=$1`, r.UserID, r.ActorID)
 }
 
 func link(r *request) (any, error) {

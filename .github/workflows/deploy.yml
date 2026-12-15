@@ -1,0 +1,89 @@
+name: Deploy camp stack
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [staging, production]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: camp-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  release:
+    if: (inputs.target == 'staging' && github.ref == 'refs/heads/develop') || (inputs.target == 'production' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: ${{ inputs.target }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 5s --health-retries 15
+    env:
+      FRONTEND_SHA: ${{ vars.FRONTEND_SHA }}
+      VITE_LIFF_ID: ${{ vars.VITE_LIFF_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require a pinned frontend and LIFF ID
+        run: |
+          [[ "$FRONTEND_SHA" =~ ^[a-f0-9]{40}$ && -n "$VITE_LIFF_ID" ]]
+          echo "RELEASE=$GITHUB_SHA-$FRONTEND_SHA" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-frontend
+          ref: ${{ vars.FRONTEND_SHA }}
+          token: ${{ secrets.FRONTEND_READ_TOKEN }}
+          path: .cache/frontend
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test backend and compare frontend operations
+        env:
+          FRONTEND_OPENAPI: ${{ github.workspace }}/.cache/frontend/docs/design/openapi.yaml
+          RUN_DATABASE_INTEGRATION_TEST: '1'
+          DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres?sslmode=disable
+        run: |
+          go run ./cmd/migrate up
+          go vet ./...
+          go test ./...
+      - name: Test frontend
+        working-directory: .cache/frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+      - name: Package both images
+        run: |
+          docker build -t camp-backend:$RELEASE .
+          docker build --build-arg VITE_LIFF_ID="$VITE_LIFF_ID" --build-arg VITE_API_BASE_URL=/api -t camp-frontend:$RELEASE .cache/frontend
+          docker save camp-backend:$RELEASE camp-frontend:$RELEASE | gzip > stack.tar.gz
+      - name: Install on Lightsail
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          HOST_KEYS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          HOST: ${{ vars.SSH_HOST }}
+          USERNAME: ${{ vars.SSH_USER }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$USERNAME" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/camp_key
+          printf '%s\n' "$HOST_KEYS" > ~/.ssh/known_hosts
+          opts=(-i ~/.ssh/camp_key -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          dest="$USERNAME@$HOST"
+          ssh "${opts[@]}" "$dest" 'cd /opt/camp && test -s .env && test -s backend.env'
+          scp "${opts[@]}" stack.tar.gz deploy/{Caddyfile,compose.yaml,release.sh} "$dest:/opt/camp/"
+          ssh "${opts[@]}" "$dest" "cd /opt/camp && docker load -i stack.tar.gz && bash release.sh $RELEASE"

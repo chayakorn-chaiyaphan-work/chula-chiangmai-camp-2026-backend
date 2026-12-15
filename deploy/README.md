@@ -25,7 +25,7 @@ Run **Deploy camp stack** manually from the matching branch. The job runs backen
 
 ## Local build check
 
-From deploy/, copy the two example files to .env and backend.env using disposable values. Set FRONTEND_DIR to the frontend checkout and VITE_LIFF_ID to the staging app ID. The build override defaults to the sibling frontend-dev4 checkout. The runtime Compose file uses the resulting local tags.
+From deploy/, copy the two example files to .env and backend.env using disposable values. Set VITE_LIFF_ID to the staging app ID. The build uses the sibling chula-chiangmai-camp-2026-frontend repository by default. Check out dev4 there before building for staging. Set FRONTEND_DIR only for a different checkout. The runtime Compose file uses the resulting local tags.
 
 ```bash
 docker compose -f compose.yaml -f compose.build.yaml config -q

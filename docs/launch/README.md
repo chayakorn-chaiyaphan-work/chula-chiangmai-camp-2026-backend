@@ -1,0 +1,18 @@
+# CUCM 26 launch checklist
+
+Updated 2026-12-15. Track remaining work here. Open only the relevant phase and the [deployment runbook](../../deploy/README.md). Mark a box complete after recording the environment, date, commit pair and evidence. Never attach secrets or real roster data.
+
+| Phase | Scope | Start when |
+| --- | --- | --- |
+| [1](01-infrastructure.md) | Lightsail, budget, DNS, S3 | Cost owner approves |
+| [2](02-data.md) | Supabase, migrations, first admin | Test database provisioned |
+| [3](03-release.md) | GitHub Actions, staging, rollback, production | 1 and 2 ready for staging |
+| [4](04-line.md) | LIFF, webhooks, messaging | Staging reachable via HTTPS |
+| [5](05-engineering.md) | Product decisions, fixes, acceptance tests | Start P1 now |
+| [6](06-roster.md) | Rosters, schedule and launch data | Start synthetic fixtures now |
+
+**Baseline** Frontend dev4 at 2ccc759 and backend develop at bf407e5 are on GitHub. The Compose stack has passed a local smoke test. The 84 OpenAPI operations match by method and path. Full payload compatibility, real S3, LINE and cloud deployment still need validation.
+
+**Release order** Run phases 1, 2 and 5 in parallel. Deploy staging via phase 3. Exercise phase 4 and synthetic phase 6 data. Resolve P1 issues and run the load and recovery tests. Finish phase 3 production deployment before importing approved real data.
+
+**Local session** On the current development machine open [the role picker](http://127.0.0.1:5174/) before [the app](http://127.0.0.1:5173/). Use 127.0.0.1 consistently for the session cookie. The picker exists only in this local sandbox. It is excluded from Git and Docker builds. See [local checks](local.md).

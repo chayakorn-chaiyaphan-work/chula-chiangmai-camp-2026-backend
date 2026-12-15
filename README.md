@@ -130,6 +130,8 @@ For Supabase, prefer the direct or session-pooler connection for migrations. The
 
 ## Docker and AWS Lightsail
 
+See the [remaining launch checklist](docs/launch/README.md) for local testing, infrastructure, data, releases, LINE integration, engineering priorities and roster preparation.
+
 Build and run locally:
 
 ```powershell

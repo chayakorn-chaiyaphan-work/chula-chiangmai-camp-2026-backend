@@ -102,13 +102,12 @@ func changeSpecial(r *request) (any, error) {
 		if err := response.DecodeJSON(r, &input); err != nil {
 			return nil, err
 		}
-		if r.Role != "admin" && before.Points != input.Points {
-			return nil, response.Forbidden("only admin sets points")
-		}
 		if opened && r.Role != "admin" && (before.Points != input.Points || before.Duration != input.Duration || !slices.Equal(before.Evidence, input.Evidence)) {
 			return nil, response.Forbidden("only title and details may change")
 		}
-		if strings.TrimSpace(input.Title) == "" || len([]rune(input.Title)) > 120 || len([]rune(input.Details)) > 2000 || input.Points < 0 || (r.Role == "admin" && input.Points == 0) || input.Points > 1000000 || input.Duration < 1 || len(input.Evidence) == 0 {
+		// Staff may still edit the title of an older, unscored live activity.
+		legacyUnscored := opened && r.Role != "admin" && before.Points == 0 && input.Points == 0
+		if strings.TrimSpace(input.Title) == "" || len([]rune(input.Title)) > 120 || len([]rune(input.Details)) > 2000 || (input.Points < 1 && !legacyUnscored) || input.Points > 1000000 || input.Duration < 1 || len(input.Evidence) == 0 {
 			return nil, invalid("activity")
 		}
 		for _, v := range input.Evidence {

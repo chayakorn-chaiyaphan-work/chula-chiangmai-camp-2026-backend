@@ -19,7 +19,7 @@ func staffHome(r *request) (any, error) {
 		return nil, response.Forbidden("staff required")
 	}
 	return r.one(`SELECT jsonb_build_object('greetingName',coalesce(p.profile->>'nickname',u.display_name),
- 'myGroup',CASE WHEN 'GROUP'=ANY(p.departments) AND g.id IS NOT NULL THEN `+groupJSON+`||jsonb_build_object('rank',s.rank,'totalScore',s.total,'attentionCount',(SELECT count(*) FROM camp_people c WHERE c.group_id=g.id AND c.kind='participant' AND NOT c.suspended AND (c.profile->>'dietType' IN ('halal','vegetarian','jay') OR concat(c.profile->>'medicalConditions',c.profile->>'foodAllergies',c.profile->>'drugAllergies')<>'')),'participantCount',(SELECT count(*) FROM camp_people WHERE group_id=g.id AND kind='participant' AND NOT suspended)) END,
+ 'myGroup',CASE WHEN 'GROUP'=ANY(p.departments) AND g.id IS NOT NULL THEN jsonb_build_object('group',`+groupJSON+`,'rank',s.rank,'totalScore',s.total,'attentionCount',(SELECT count(*) FROM camp_people c WHERE c.group_id=g.id AND c.kind='participant' AND NOT c.suspended AND (c.profile->>'dietType' IN ('halal','vegetarian','jay') OR concat(c.profile->>'medicalConditions',c.profile->>'foodAllergies',c.profile->>'drugAllergies')<>'')),'memberCount',(SELECT count(*) FROM camp_people WHERE group_id=g.id AND kind='participant' AND NOT suspended)) END,
  'special',CASE WHEN 'ACTIVITY'=ANY(p.departments) THEN (SELECT jsonb_build_object('open',count(*) FILTER(WHERE closes_at>now()),'draft',count(*) FILTER(WHERE opened_at IS NULL),'groupsSubmitted',(SELECT count(distinct group_id) FROM submissions)) FROM special_activities WHERE deleted_at IS NULL) END,
  'presenceSummary',(SELECT jsonb_build_object('participants',count(*) FILTER(WHERE kind='participant' AND presence='in_camp'),'staff',count(*) FILTER(WHERE kind='staff' AND presence='in_camp')) FROM people_status WHERE NOT suspended),
  'nextActivity',(`+mainQuery+` WHERE a.starts_at>now() AND a.status='published' ORDER BY a.starts_at LIMIT 1))
@@ -47,8 +47,17 @@ func directory(r *request) (any, error) {
 			return nil, err
 		}
 		kind = "participant"
-	} else if err := r.department("GROUP", "ACTIVITY"); err != nil {
-		return nil, err
+	} else if r.Role == "participant" {
+		return nil, response.Forbidden("staff required")
+	} else if r.Role == "staff" {
+		var detailed bool
+		if err := r.tx.QueryRow(r.ctx, "SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND kind='staff' AND departments && ARRAY['GROUP','ACTIVITY'] AND NOT suspended AND purged_at IS NULL)", r.UserID).Scan(&detailed); err != nil {
+			return nil, err
+		}
+		if !detailed {
+			items, err := r.list(`SELECT jsonb_build_object('id',p.id,'name',p.full_name,'nickname',p.profile->>'nickname','type',p.kind,'groupName',p.group_name,'departments',p.departments,'pictureUrl',p.picture) FROM people_status p`+personFilter+" ORDER BY p.full_name", kind, group, r.Query("department"), r.Query("q"))
+			return object{"items": items, "total": len(items)}, err
+		}
 	}
 	rows, err := r.list("SELECT "+directoryItem+" FROM people_status p"+personFilter+" ORDER BY p.full_name", kind, group, r.Query("department"), r.Query("q"))
 	if err != nil {

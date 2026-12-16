@@ -11,11 +11,14 @@ import (
 )
 
 const submissionFields = `jsonb_build_object('id',b.id,'specialActivity',jsonb_build_object('id',sa.id,'title',sa.content->>'title','points',sa.content->'points'),'group',` + groupJSON + `,
-'submittedBy',jsonb_build_object('id',bu.id,'name',bu.display_name),'text',b.answer,'status',b.status,'rejectReason',b.reason,'canResubmit',b.retry AND NOT EXISTS(SELECT FROM submissions newer WHERE newer.activity_id=b.activity_id AND newer.group_id=b.group_id AND newer.created_at>b.created_at),
+'submittedBy',jsonb_build_object('id',bu.id,'name',bu.display_name,'nickname',coalesce((SELECT profile->>'nickname' FROM camp_people WHERE user_id=b.author),bu.display_name)),'text',b.answer,'status',b.status,'rejectReason',b.reason,'canResubmit',b.retry AND NOT EXISTS(SELECT FROM submissions newer WHERE newer.activity_id=b.activity_id AND newer.group_id=b.group_id AND newer.created_at>b.created_at),
 'createdAt',b.created_at,'reviewedAt',b.reviewed_at,'imageUrls',ARRAY(SELECT '/api/evidence/'||id FROM evidence_images WHERE submission_id=b.id))`
 const submissionFrom = ` FROM submissions b JOIN special_activities sa ON sa.id=b.activity_id JOIN groups g ON g.id=b.group_id JOIN users bu ON bu.id=b.author `
 
 func submissions(r *request) (any, error) {
+	if err := r.department("ACTIVITY"); err != nil {
+		return nil, err
+	}
 	if r.id() != "" {
 		return submission(r, r.id())
 	}
@@ -96,7 +99,14 @@ func image(r *request) (any, error) {
 	var data []byte
 	var mime string
 	var key *string
-	err := r.tx.QueryRow(r.ctx, `SELECT mime,content,object_key FROM evidence_images i JOIN submissions b ON b.id=i.submission_id WHERE i.id=$1 AND ($2::boolean OR b.group_id=(SELECT group_id FROM camp_people WHERE user_id=$3 AND kind='participant'))`, r.id(), r.Role == "admin", r.UserID).Scan(&mime, &data, &key)
+	canReview := r.Role == "admin"
+	if r.Role == "staff" {
+		if err := r.department("ACTIVITY"); err != nil {
+			return nil, err
+		}
+		canReview = true
+	}
+	err := r.tx.QueryRow(r.ctx, `SELECT mime,content,object_key FROM evidence_images i JOIN submissions b ON b.id=i.submission_id WHERE i.id=$1 AND ($2::boolean OR b.group_id=(SELECT group_id FROM camp_people WHERE user_id=$3 AND kind='participant'))`, r.id(), canReview, r.UserID).Scan(&mime, &data, &key)
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +138,14 @@ func review(r *request) (any, error) {
 	case strings.HasSuffix(r.Route().Path, "/approve"):
 		if err = checkScores(r); err != nil {
 			return nil, err
+		}
+		var points int
+		err = r.tx.QueryRow(r.ctx, `SELECT (a.content->>'points')::int FROM submissions b JOIN special_activities a ON a.id=b.activity_id WHERE b.id=$1 FOR UPDATE OF a,b`, r.id()).Scan(&points)
+		if err != nil {
+			return nil, err
+		}
+		if points < 1 {
+			return nil, response.Conflict("POINTS_REQUIRED", "set activity points before approval", nil)
 		}
 		err = r.exec(`WITH awarded AS (INSERT INTO score_events(group_id,points,reason,created_by) SELECT b.group_id,(a.content->>'points')::int,a.content->>'title',$2 FROM submissions b JOIN special_activities a ON a.id=b.activity_id WHERE b.id=$1 AND b.status='pending' RETURNING id)
  UPDATE submissions SET award=awarded.id,status='approved',reviewed_at=now() FROM awarded WHERE submissions.id=$1 AND status='pending'`, r.id(), r.UserID)

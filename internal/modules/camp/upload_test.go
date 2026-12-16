@@ -46,7 +46,11 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 		}
 		check(book.Write(part))
 	} else {
-		part, err := w.CreateFormFile("images", "test.png")
+		field := "images"
+		if path == "/admin/map" {
+			field = "image"
+		}
+		part, err := w.CreateFormFile(field, "test.png")
 		check(err)
 		check(png.Encode(part, img.NewRGBA(img.Rect(0, 0, 2, 2))))
 	}
@@ -58,6 +62,26 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 		return nil
 	}
 	return data.(object)
+}
+func TestCampMap(t *testing.T) {
+	f := setup(t)
+	f.exec("UPDATE camp_people SET user_id=$1", f.participant)
+	if f.call(f.participant, "GET", "/map", "", 200).(object)["imageUrl"] != nil {
+		t.Fatal("unexpected map")
+	}
+	f.upload(f.participant, "/admin/map", 403)
+	f.call(f.admin, "POST", "/admin/map", "{}", 422)
+	first := f.upload(f.admin, "/admin/map", 200)
+	next := f.upload(f.admin, "/admin/map", 200)
+	if first["imageUrl"] == next["imageUrl"] {
+		t.Fatal("unchanged map URL")
+	}
+	if f.call(f.participant, "GET", "/map", "", 200).(object)["imageUrl"] != next["imageUrl"] {
+		t.Fatal("missing map")
+	}
+	f.call(f.participant, "DELETE", "/admin/map", "", 403)
+	f.call(f.admin, "DELETE", "/admin/map", "", 204)
+	f.call(f.participant, "GET", "/map/image", "", 404)
 }
 func TestMentorPreview(t *testing.T) {
 	f := setup(t)

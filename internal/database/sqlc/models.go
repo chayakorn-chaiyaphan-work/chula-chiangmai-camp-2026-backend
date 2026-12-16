@@ -81,6 +81,14 @@ type CampImport struct {
 	CommittedAt *time.Time      `json:"committedAt"`
 }
 
+type CampMap struct {
+	Singleton bool      `json:"singleton"`
+	Version   uuid.UUID `json:"version"`
+	Mime      string    `json:"mime"`
+	Content   []byte    `json:"content"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
 type CampPerson struct {
 	ID           uuid.UUID       `json:"id"`
 	UserID       *uuid.UUID      `json:"userId"`

@@ -47,17 +47,8 @@ func directory(r *request) (any, error) {
 			return nil, err
 		}
 		kind = "participant"
-	} else if r.Role == "participant" {
+	} else if r.Role != "staff" && r.Role != "admin" {
 		return nil, response.Forbidden("staff required")
-	} else if r.Role == "staff" {
-		var detailed bool
-		if err := r.tx.QueryRow(r.ctx, "SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND kind='staff' AND departments && ARRAY['GROUP','ACTIVITY'] AND NOT suspended AND purged_at IS NULL)", r.UserID).Scan(&detailed); err != nil {
-			return nil, err
-		}
-		if !detailed {
-			items, err := r.list(`SELECT jsonb_build_object('id',p.id,'name',p.full_name,'nickname',p.profile->>'nickname','type',p.kind,'groupName',p.group_name,'departments',p.departments,'pictureUrl',p.picture) FROM people_status p`+personFilter+" ORDER BY p.full_name", kind, group, r.Query("department"), r.Query("q"))
-			return object{"items": items, "total": len(items)}, err
-		}
 	}
 	rows, err := r.list("SELECT "+directoryItem+" FROM people_status p"+personFilter+" ORDER BY p.full_name", kind, group, r.Query("department"), r.Query("q"))
 	if err != nil {
@@ -111,8 +102,8 @@ func directory(r *request) (any, error) {
 	return object{"items": items, "counts": counts, "total": len(items), "mealSummary": meals}, nil
 }
 func personDetail(r *request) (any, error) {
-	if err := r.department("GROUP", "ACTIVITY"); err != nil {
-		return nil, err
+	if r.Role != "staff" && r.Role != "admin" {
+		return nil, response.Forbidden("staff required")
 	}
 	kind := "participant"
 	if strings.Contains(r.Route().Path, "/staff/") {

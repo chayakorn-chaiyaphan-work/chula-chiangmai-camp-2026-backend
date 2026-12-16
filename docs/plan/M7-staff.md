@@ -8,7 +8,7 @@
 
 ## Open decisions
 
-- **Directory and sensitive profile scope** The API reference says all staff can call the directory. The roles document leaves other departments open and the agent notes propose `GROUP`/`ACTIVITY` as the default. Follow the narrower scope for unconfirmed departments, and resolve the Figma health-visibility wording before granting broader detail access. This does not restrict the separate all-staff `/presence` route.
+- **Directory and sensitive profile scope** All staff departments can filter the directory and read personal and health details for participants and staff. Audit each detail read. Only admins can edit profiles. Assigned-group access remains limited to GROUP staff.
 
 ## API checklist
 

@@ -1,5 +1,7 @@
 # Lightsail deployment
 
+Use the [domain and Cloudflare checklist](cloudflare.md) to prepare DNS and verify HTTPS before enabling the proxy.
+
 The backend repository owns the release. Each release pairs one backend SHA with one frontend SHA. This workflow is manual. Use a separate x86-64 Ubuntu Lightsail host per environment, or configure distinct Compose project names, ports and an outer proxy before sharing one host. Keep separate databases, buckets, LINE apps and secrets. The default configuration expects one environment per host.
 
 ## Before the first release

@@ -18,14 +18,16 @@ import (
 )
 
 type API struct {
-	Evidence EvidenceStore
-	Pool     *pgxpool.Pool
-	Tokens   *auth.TokenManager
-	Cookies  *session.CookieManager
+	LineDelivery bool
+	Evidence     EvidenceStore
+	Pool         *pgxpool.Pool
+	Tokens       *auth.TokenManager
+	Cookies      *session.CookieManager
 }
 type request struct {
-	store    EvidenceStore
-	uploaded []string
+	lineDelivery bool
+	store        EvidenceStore
+	uploaded     []string
 	fiber.Ctx
 	ctx context.Context
 	tx  pgx.Tx
@@ -46,7 +48,7 @@ func (api *API) handle(fn action) fiber.Handler {
 			return response.Internal(err)
 		}
 		defer tx.Rollback(ctx)
-		r := &request{Ctx: c, ctx: ctx, tx: tx, Principal: p, store: api.Evidence}
+		r := &request{lineDelivery: api.LineDelivery, Ctx: c, ctx: ctx, tx: tx, Principal: p, store: api.Evidence}
 		// Before COMMIT we know that a failed submission has no durable references.
 		// After sending COMMIT its outcome can be ambiguous. Never delete on timeout.
 		committing := false

@@ -28,8 +28,8 @@ Copy `.env.example` to `.env` for local development. Both the API and migration 
 | `PORT` | HTTP listen port, normally `8080` |
 | `DATABASE_URL` | Supabase PostgreSQL direct or session pooler URL with verified TLS |
 | `LINE_CHANNEL_ID` | LINE Login channel ID used to verify LIFF ID tokens |
-| `LINE_CHANNEL_SECRET` | Messaging API channel secret used for webhook signatures |
-| `LINE_CHANNEL_ACCESS_TOKEN` | Messaging API channel access token |
+| `LINE_CHANNEL_SECRET` | Optional Messaging API channel secret used for webhook signatures |
+| `LINE_CHANNEL_ACCESS_TOKEN` | Optional Messaging API channel access token |
 | `LINE_LIFF_ID` | Optional LIFF app ID that enables `GET /dev/liff` in development only |
 | `JWT_SECRET` | Random secret of at least 32 bytes |
 | `APP_ENV` | `development`, `test`, `staging`, or `production` |
@@ -63,10 +63,10 @@ go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
 
 ## LINE Configuration
 
-Set the Messaging API webhook URL to:
+For Login only, leave LINE_CHANNEL_SECRET and LINE_CHANNEL_ACCESS_TOKEN empty. Announcements stay in the web app. To enable inbound events separately, configure the secret and set the public webhook URL to:
 
 ```text
-https://YOUR_API_HOST/line/webhook
+https://YOUR_API_HOST/api/line/webhook
 ```
 
 The LIFF frontend sends its ID token to `POST /auth/line`:
@@ -89,7 +89,7 @@ Recipients must also add the LINE Official Account as a friend. A successful Mes
 
 Use the [task index](FIGMA_BACKEND_PLAN.md) for feature ownership and the [frontend reference](docs/design/API_REFERENCE.md) for requested payloads. The backend mounts paths at the root. Configure the browser proxy to strip /api, forward cookies and preserve Origin. Use credentials on authenticated requests.
 
-- Public entry points include GET /health, POST /line/webhook and POST /auth/line. POST /auth/logout ends a session.
+- Public entry points include GET /health, optional POST /line/webhook and POST /auth/line. POST /auth/logout ends a session.
 - Call GET /me after login. Unlinked participants use POST /link/preview and POST /link/confirm before accessing camp data.
 - Staff access depends on the authenticated role and roster departments. GROUP mentors and ACTIVITY staff have additional scoped operations. Existing staff accounts migrate with their assignments. Imported staff codes do not grant a LINE account staff privileges.
 - Admin attendance replaces self check-in. Use /schedule for staff and /admin/activities for activity management. Legacy registration, directory, group assignment and score write aliases are retired.

@@ -9,6 +9,7 @@ type fakeSender struct{ count int }
 
 func TestPendingAudienceChange(t *testing.T) {
 	f := setup(t)
+	f.api.LineDelivery = true
 	f.exec("UPDATE camp_people SET user_id=$1", f.participant)
 	api := API{Pool: f.pool}
 	sender := &fakeSender{}
@@ -31,6 +32,7 @@ func (s *fakeSender) SendText(_ context.Context, to []string, _, _ string) error
 }
 func TestPostQueue(t *testing.T) {
 	f := setup(t)
+	f.api.LineDelivery = true
 	f.exec("UPDATE camp_people SET user_id=$1", f.participant)
 	f.call(f.admin, "POST", "/admin/announcements", `{"title":"Hi","message":"Test","audience":"participants"}`, 201)
 	sender := &fakeSender{}
@@ -40,5 +42,19 @@ func TestPostQueue(t *testing.T) {
 	}
 	if len(f.call(f.participant, "GET", "/announcements", "", 200).([]any)) != 1 {
 		t.Fatal("missing announcement")
+	}
+}
+
+func TestWebOnlyAnnouncements(t *testing.T) {
+	f := setup(t)
+	for _, option := range []string{"", `,"sendLine":true`} {
+		post := f.call(f.admin, "POST", "/admin/announcements", `{"title":"Welcome","message":"Hello","audience":"all"`+option+"}", 201).(object)
+		if post["sendLine"] != false || post["deliveryStatus"] != "none" || post["status"] != "published" {
+			t.Fatal(post)
+		}
+	}
+	var queued int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM line_outbox").Scan(&queued); err != nil || queued != 0 {
+		t.Fatalf("queue count %d, error %v", queued, err)
 	}
 }

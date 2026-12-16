@@ -49,7 +49,6 @@ func main() {
 
 	authService := auth.NewService(queries, lineClient, tokenManager)
 	authHandler := auth.NewHandler(authService, cookieManager)
-	webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
 
 	app := fiber.New(fiber.Config{
 		AppName:      "chula-chiangmai-camp-api",
@@ -89,7 +88,10 @@ func main() {
 		log.Info().Str("path", "/dev/liff").Msg("LIFF development page enabled")
 	}
 	app.Get("/favicon.ico", func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
-	app.Post("/line/webhook", webhookHandler.Handle)
+	if cfg.LineChannelSecret != "" {
+		webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
+		app.Post("/line/webhook", webhookHandler.Handle)
+	}
 	app.Post("/auth/line", trustedOrigin, authHandler.LineLogin)
 
 	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, queries))
@@ -97,7 +99,7 @@ func main() {
 	authenticated.Post("/auth/logout", authHandler.Logout)
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
-	campAPI := camp.API{Pool: pool, Tokens: tokenManager, Cookies: cookieManager}
+	campAPI := camp.API{LineDelivery: cfg.LineAccessToken != "", Pool: pool, Tokens: tokenManager, Cookies: cookieManager}
 	if bucket := os.Getenv("EVIDENCE_BUCKET"); bucket != "" {
 		campAPI.Evidence, err = camp.NewS3(context.Background(), bucket, os.Getenv("AWS_REGION"))
 		if err != nil {
@@ -110,9 +112,11 @@ func main() {
 	go campAPI.RunPreviewCleanup(queueCtx, func(err error) {
 		log.Warn().Err(err).Msg("expired preview cleanup failed")
 	})
-	go campAPI.RunQueue(queueCtx, lineClient, func(err error) {
-		log.Warn().Err(err).Msg("LINE delivery failed")
-	})
+	if campAPI.LineDelivery {
+		go campAPI.RunQueue(queueCtx, lineClient, func(err error) {
+			log.Warn().Err(err).Msg("LINE delivery failed")
+		})
+	}
 
 	serverErr := make(chan error, 1)
 	go func() {

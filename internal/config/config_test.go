@@ -74,3 +74,26 @@ func TestLoadRejectsWildcardOriginForCookieAuth(t *testing.T) {
 		t.Fatal("Load() expected wildcard origin error")
 	}
 }
+
+func TestLoginOnlyConfiguration(t *testing.T) {
+	t.Setenv("PORT", "8080")
+	t.Setenv("DATABASE_URL", "postgres://localhost/camp")
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "https://camp.example.org")
+	t.Setenv("JWT_SECRET", "12345678901234567890123456789012")
+	t.Setenv("LINE_CHANNEL_ID", "123456")
+	t.Setenv("LINE_LIFF_ID", "")
+	t.Setenv("LINE_CHANNEL_SECRET", "")
+	t.Setenv("LINE_CHANNEL_ACCESS_TOKEN", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LineChannelSecret != "" || cfg.LineAccessToken != "" {
+		t.Fatal("unexpected LINE messaging configuration")
+	}
+	t.Setenv("LINE_CHANNEL_ID", "")
+	if _, err = Load(); err == nil {
+		t.Fatal("LINE Login channel is still required")
+	}
+}

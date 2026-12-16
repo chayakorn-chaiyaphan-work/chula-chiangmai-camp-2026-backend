@@ -24,6 +24,7 @@ import (
 )
 
 type fixture struct {
+	api                       *API
 	t                         *testing.T
 	pool                      *pgxpool.Pool
 	app                       *fiber.App
@@ -56,7 +57,7 @@ func setupWithLegacy(t *testing.T, upgrade bool, stores ...EvidenceStore) *fixtu
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t, pool, fiber.New(fiber.Config{ErrorHandler: response.ErrorHandler}), auth.NewTokenManager([]byte("integration test key"), time.Hour), uuid.NewString(), uuid.NewString(), uuid.NewString()}
+	f := &fixture{nil, t, pool, fiber.New(fiber.Config{ErrorHandler: response.ErrorHandler}), auth.NewTokenManager([]byte("integration test key"), time.Hour), uuid.NewString(), uuid.NewString(), uuid.NewString()}
 	f.exec("CREATE SCHEMA " + schema)
 	t.Cleanup(func() {
 		defer pool.Close()
@@ -86,6 +87,7 @@ func setupWithLegacy(t *testing.T, upgrade bool, stores ...EvidenceStore) *fixtu
 	if len(stores) > 0 {
 		api.Evidence = stores[0]
 	}
+	f.api = &api
 	api.Register(user, admin)
 	return f
 }

@@ -27,7 +27,7 @@ func posts(r *request) (any, error) {
 	if r.Method() == "GET" {
 		return r.list(postQuery+`WHERE ($1::text='' OR a.content->>'status'=$1) AND ($2::text='' OR a.content->>'pinned'=$2) ORDER BY a.created_at DESC`, r.Query("status"), r.Query("pinned"))
 	}
-	b := announcement{Status: "published", SendLine: true}
+	b := announcement{Status: "published", SendLine: r.lineDelivery}
 	id := r.id()
 	sent := false
 	if id != "" {
@@ -40,6 +40,10 @@ func posts(r *request) (any, error) {
 	}
 	if strings.TrimSpace(b.Title) == "" || strings.TrimSpace(b.Message) == "" || !slices.Contains([]string{"published", "draft"}, b.Status) || !slices.Contains([]string{"staff", "all", "participants", "groups", "departments"}, b.Audience) || b.Audience == "groups" && len(b.Groups) == 0 || b.Audience == "departments" && len(b.Departments) == 0 {
 		return nil, invalid("announcement")
+	}
+	// Older clients request LINE by default. Preserve web publication without a sender.
+	if !r.lineDelivery {
+		b.SendLine = false
 	}
 	published := b.Status == "published"
 	if id == "" {

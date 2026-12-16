@@ -15,7 +15,7 @@ import (
 )
 
 var codePattern = regexp.MustCompile("^[NP]([1-9][0-9]{2}|0[1-9][0-9]|00[1-9])$")
-var departments = []string{"GROUP", "ACTIVITY", "NURSE", "WELFARE", "ACADEMIC", "ORGANIZER"}
+var departments = []string{"GROUP", "ACTIVITY", "ACADEMIC", "WELFARE", "REGISTRATION", "CREATIVE", "RECREATION", "FUNDRAISING", "PR", "PRODUCTION", "NURSE", "CEREMONY", "VENUE", "AV", "CHAIR", "MC", "SECRETARY", "TREASURER", "ORGANIZER"}
 
 // Remove only transient payloads. Retain import metadata and the live roster.
 func (api *API) clearExpiredPreviews(ctx context.Context) error {

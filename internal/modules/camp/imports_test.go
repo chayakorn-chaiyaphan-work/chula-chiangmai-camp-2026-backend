@@ -1,6 +1,9 @@
 package camp
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPreviewCleanup(t *testing.T) {
 	f := setup(t)
@@ -52,4 +55,14 @@ func TestNumberedCodes(t *testing.T) {
 	f.call(f.participant, "POST", "/link/confirm", old, 404)
 	f.exec(`INSERT INTO camp_people(kind,code,profile) SELECT 'participant','N'||lpad(n::text,3,'0'),'{}' FROM generate_series(2,999) n WHERE n<>10`)
 	f.call(f.admin, "POST", path, "", 409)
+}
+
+func TestRosterDepartments(t *testing.T) {
+	for _, department := range strings.Fields("GROUP ACTIVITY ACADEMIC WELFARE REGISTRATION CREATIVE RECREATION FUNDRAISING PR PRODUCTION NURSE CEREMONY VENUE AV CHAIR MC SECRETARY TREASURER GROUP,ACTIVITY") {
+		values := []string{"P123", "A", "B", "C", "01", "D", "02", "", "none", "", "", "", "", "Faculty", "2", department}
+		row, bad := parseRow("staff", values)
+		if bad != "" || strings.Join(row.Departments, ",") != department {
+			t.Fatalf("department %s: %s", department, bad)
+		}
+	}
 }

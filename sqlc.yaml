@@ -19,6 +19,7 @@ sql:
       - "migrations/000014_roster_guards.up.sql"
       - "migrations/000015_object_storage.up.sql"
       - "migrations/000016_camp_map.up.sql"
+      - "migrations/000017_map_gallery.up.sql"
     gen:
       go:
         package: "store"

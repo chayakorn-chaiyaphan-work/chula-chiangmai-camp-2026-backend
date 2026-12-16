@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -47,7 +48,7 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 		check(book.Write(part))
 	} else {
 		field := "images"
-		if path == "/admin/map" {
+		if strings.HasPrefix(path, "/admin/map") {
 			field = "image"
 		}
 		part, err := w.CreateFormFile(field, "test.png")
@@ -66,22 +67,29 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 func TestCampMap(t *testing.T) {
 	f := setup(t)
 	f.exec("UPDATE camp_people SET user_id=$1", f.participant)
-	if f.call(f.participant, "GET", "/map", "", 200).(object)["imageUrl"] != nil {
+	list := func() []any { return f.call(f.participant, "GET", "/map", "", 200).(object)["items"].([]any) }
+	if len(list()) != 0 {
 		t.Fatal("unexpected map")
 	}
 	f.upload(f.participant, "/admin/map", 403)
+	f.upload(f.admin, "/admin/map?category=bad", 422)
 	f.call(f.admin, "POST", "/admin/map", "{}", 422)
-	first := f.upload(f.admin, "/admin/map", 200)
-	next := f.upload(f.admin, "/admin/map", 200)
-	if first["imageUrl"] == next["imageUrl"] {
-		t.Fatal("unchanged map URL")
+	f.upload(f.admin, "/admin/map", 200)
+	f.upload(f.admin, "/admin/map", 200)
+	f.upload(f.admin, "/admin/map?category=activity", 200)
+	items := list()
+	if len(items) != 3 || items[2].(object)["category"] != "activity" {
+		t.Fatal(items)
 	}
-	if f.call(f.participant, "GET", "/map", "", 200).(object)["imageUrl"] != next["imageUrl"] {
-		t.Fatal("missing map")
+	first := items[0].(object)
+	path := "/admin/map?id=" + first["id"].(string)
+	f.call(f.participant, "DELETE", path, "", 403)
+	f.call(f.admin, "DELETE", "/admin/map", "", 422)
+	f.call(f.admin, "DELETE", path, "", 204)
+	f.call(f.participant, "GET", strings.TrimPrefix(first["imageUrl"].(string), "/api"), "", 404)
+	if remaining := list(); len(remaining) != 2 || remaining[0].(object)["id"] != items[1].(object)["id"] {
+		t.Fatal(remaining)
 	}
-	f.call(f.participant, "DELETE", "/admin/map", "", 403)
-	f.call(f.admin, "DELETE", "/admin/map", "", 204)
-	f.call(f.participant, "GET", "/map/image", "", 404)
 }
 func TestMentorPreview(t *testing.T) {
 	f := setup(t)

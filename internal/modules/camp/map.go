@@ -9,13 +9,15 @@ import (
 )
 
 func mapInfo(r *request) (any, error) {
-	return r.one(`SELECT jsonb_build_object('imageUrl','/api/map/image?v='||version::text,'updatedAt',updated_at) FROM (VALUES(true)) s(id) LEFT JOIN camp_map m ON m.singleton=s.id`)
+	return r.one(`SELECT jsonb_build_object('items',coalesce(jsonb_agg(jsonb_build_object(
+ 'id',version,'category',category,'imageUrl','/api/map/image?v='||version::text,'updatedAt',updated_at)
+ ORDER BY updated_at,version),'[]'::jsonb)) FROM camp_map`)
 }
 
 func mapImage(r *request) (any, error) {
 	var mime string
 	var data []byte
-	if err := r.tx.QueryRow(r.ctx, "SELECT mime,content FROM camp_map").Scan(&mime, &data); err != nil {
+	if err := r.tx.QueryRow(r.ctx, "SELECT mime,content FROM camp_map WHERE version::text=$1", r.Query("v")).Scan(&mime, &data); err != nil {
 		return nil, err
 	}
 	r.Set("Content-Type", mime)
@@ -24,6 +26,10 @@ func mapImage(r *request) (any, error) {
 }
 
 func uploadMap(r *request) (any, error) {
+	category := r.Query("category", "camp")
+	if category != "camp" && category != "activity" {
+		return nil, invalid("category")
+	}
 	const limit = 8 << 20
 	file, err := r.FormFile("image")
 	if err != nil || file.Size > limit {
@@ -56,12 +62,16 @@ func uploadMap(r *request) (any, error) {
 	if _, err = decode(bytes.NewReader(data)); err != nil {
 		return nil, invalid("image")
 	}
-	if err = r.exec(`INSERT INTO camp_map(mime,content) VALUES($1,$2) ON CONFLICT(singleton) DO UPDATE SET mime=excluded.mime,content=excluded.content,version=excluded.version,updated_at=now()`, mime, data); err != nil {
+	if err = r.exec(`INSERT INTO camp_map(mime,content,category) VALUES($1,$2,$3)`, mime, data, category); err != nil {
 		return nil, err
 	}
 	return mapInfo(r)
 }
 
 func removeMap(r *request) (any, error) {
-	return r.noContent(r.exec("DELETE FROM camp_map WHERE singleton"))
+	id := r.Query("id")
+	if id == "" {
+		return nil, invalid("id")
+	}
+	return r.noContent(r.exec("DELETE FROM camp_map WHERE version::text=$1", id))
 }

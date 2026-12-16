@@ -82,11 +82,11 @@ type CampImport struct {
 }
 
 type CampMap struct {
-	Singleton bool      `json:"singleton"`
 	Version   uuid.UUID `json:"version"`
 	Mime      string    `json:"mime"`
 	Content   []byte    `json:"content"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	Category  string    `json:"category"`
 }
 
 type CampPerson struct {

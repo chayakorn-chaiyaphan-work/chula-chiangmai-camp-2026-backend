@@ -2,7 +2,7 @@
 
 Use the [domain and Cloudflare checklist](cloudflare.md) to prepare DNS and verify HTTPS before enabling the proxy.
 
-The backend repository owns the release. Each release pairs one backend SHA with one frontend SHA. This workflow is manual. Use a separate x86-64 Ubuntu Lightsail host per environment, or configure distinct Compose project names, ports and an outer proxy before sharing one host. Keep separate databases, buckets, LINE apps and secrets. The default configuration expects one environment per host.
+The backend repository owns the release. Each release pairs one backend SHA with one frontend SHA. This workflow is manual. Use a separate x86-64 Ubuntu Lightsail host per environment, or configure distinct Compose project names, ports and an outer proxy before sharing one host. Keep separate databases, buckets and secrets. The default configuration expects one environment per host.
 
 ## Before the first release
 
@@ -12,7 +12,7 @@ The backend repository owns the release. Each release pairs one backend SHA with
 4. Create a private S3 bucket with public access blocked and default encryption. Scope the app identity to the evidence/ prefix using [the example policy](s3-policy.json). Replace the bucket name. Configure AWS_REGION for that bucket. Never expose AWS or LINE secrets in VITE variables. The API streams authorized reads, so browsers need no S3 permissions. For local development without EVIDENCE_BUCKET, new images remain in PostgreSQL. Compose requires a bucket.
 5. Copy .env.example to /opt/camp/.env and backend.env.example to /opt/camp/backend.env on the host, edit the values and set permissions to 0600. Use LF line endings. SITE_ORIGIN must be an unquoted HTTPS origin without a trailing slash. Set CAMP_ENV to staging or production. Generate a random JWT_SECRET of at least 32 bytes. Use a direct or session pooler PostgreSQL connection with verified TLS. Percent-encode password characters in URLs. Do not put production credentials in the repository.
 6. Back up PostgreSQL and test the migration path on a copy. Migration 000002 drops buddy_pairs, 000013 renumbers existing codes, 000014 invalidates previews and 000015 preserves old image content. Obtain approval for legacy data changes and reissue codes where needed. Provision the first admin separately. No user becomes staff just by entering a P code.
-7. Configure the LIFF endpoint at the site origin and the LINE webhook at /api/line/webhook. Enable the openid scope. Use a separate test channel until real login and webhook checks pass.
+7. Use the same LINE_CHANNEL_ID and VITE_LIFF_ID across local, staging and production. See [LINE setup](../docs/launch/04-line.md).
 
 ## GitHub Actions
 
@@ -27,7 +27,7 @@ Run **Deploy camp stack** manually from the matching branch. The job runs backen
 
 ## Local build check
 
-From deploy/, copy the two example files to .env and backend.env using disposable values. Set VITE_LIFF_ID to the staging app ID. The build uses the sibling chula-chiangmai-camp-2026-frontend repository by default. Check out dev4 there before building for staging. Set FRONTEND_DIR only for a different checkout. The runtime Compose file uses the resulting local tags.
+From deploy/, copy the two example files to .env and backend.env using disposable values. Set VITE_LIFF_ID to the shared LIFF ID. The build uses the sibling chula-chiangmai-camp-2026-frontend repository by default. Check out dev4 there before building for staging. Set FRONTEND_DIR only for a different checkout. The runtime Compose file uses the resulting local tags.
 
 ```bash
 docker compose -f compose.yaml -f compose.build.yaml config -q

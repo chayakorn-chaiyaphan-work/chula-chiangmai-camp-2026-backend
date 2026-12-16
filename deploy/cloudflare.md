@@ -10,7 +10,7 @@ Production uses one public hostname. Caddy serves the frontend at / and strips /
 
        SITE_ORIGIN=https://camp.example.org
 
-   Compose passes this value to Caddy and backend CORS. Keep VITE_API_BASE_URL=/api. Use the same hostname for the LIFF endpoint (/) and LINE webhook (/api/line/webhook). Keep staging on its own hostname and server.
+   Compose passes this value to Caddy and backend CORS. Keep VITE_API_BASE_URL=/api. Use the same hostname for the LIFF endpoint (/). Keep staging on its own hostname and server.
 
 ## Once the server has a static public IPv4 address
 
@@ -31,4 +31,4 @@ Create only the chosen record. Check for conflicting A, AAAA or CNAME records be
 
        (http.host eq "camp.example.org" and starts_with(http.request.uri.path, "/api/"))
 
-4. Switch the web record to Proxied. Repeat the HTTPS checks and test LINE login, webhook delivery, and authenticated image access. DNS should now return Cloudflare addresses. If proxying fails, revert to DNS only while investigating, provided direct HTTPS is still working. For a failed DNS cutover restore the prior record values.
+4. Switch the web record to Proxied. Repeat the HTTPS checks and test LINE login and authenticated image access. DNS should now return Cloudflare addresses. If proxying fails, revert to DNS only while investigating, provided direct HTTPS is still working. For a failed DNS cutover restore the prior record values.

@@ -2,7 +2,7 @@
 
 Use the [domain and Cloudflare checklist](cloudflare.md) to prepare DNS and verify HTTPS before enabling the proxy.
 
-The backend repository owns the release. Each release pairs one backend SHA with one frontend SHA. This workflow is manual. Use a separate x86-64 Ubuntu Lightsail host per environment, or configure distinct Compose project names, ports and an outer proxy before sharing one host. Keep separate databases, buckets and secrets. The default configuration expects one environment per host.
+The backend repository owns the release. Each release pairs one backend SHA with one frontend SHA. This workflow is manual. Use a separate AMD64 or ARM64 Ubuntu Lightsail host per environment, or configure distinct Compose project names, ports and an outer proxy before sharing one host. Keep separate databases, buckets and secrets. The default configuration expects one environment per host.
 
 ## Before the first release
 
@@ -21,9 +21,16 @@ Configure environments staging and production with allowed branches and required
 | Type | Names |
 | --- | --- |
 | Variables | FRONTEND_SHA (40 lowercase hex characters), VITE_LIFF_ID, SSH_HOST, SSH_USER |
-| Secrets | FRONTEND_READ_TOKEN (read-only contents of frontend repo), SSH_KEY (private key), SSH_KNOWN_HOSTS (verified OpenSSH entry) |
+| Secrets | FRONTEND_READ_TOKEN (only for a private frontend repository, contents read), SSH_KEY (private key), SSH_KNOWN_HOSTS (verified OpenSSH entry) |
 
-Run **Deploy camp stack** manually from the matching branch. The job runs backend integration tests against temporary PostgreSQL, compares OpenAPI operations, tests the frontend, builds both images and transfers them to /opt/camp. The remote release script validates Caddy, runs migrations once, starts services and checks the HTTPS site and API. Database and runtime secrets remain on the host.
+Run **Build and deploy camp stack** manually from the matching branch. Leave deploy unchecked for a registry-only release. The job verifies both projects and publishes two GHCR packages with linux/amd64 and linux/arm64 manifests using the automatic GITHUB_TOKEN. Allow packages write for this repository. SSH settings are needed only for installation.
+
+- ghcr.io/<owner>/camp-backend:<backend-sha>-<frontend-sha>
+- ghcr.io/<owner>/camp-frontend:<backend-sha>-<frontend-sha>
+
+Inspect each index with docker buildx imagetools inspect and the full image reference. The job summary includes the immutable index digests. Check package visibility before granting access.
+
+Select deploy to also install on Lightsail. The job checks uname -m over SSH, pulls the matching verified digests and transfers only those images to /opt/camp. The server needs no registry credentials. The release script validates Caddy, runs migrations, starts services and checks HTTPS. Runtime secrets stay on the host.
 
 ## Local build check
 

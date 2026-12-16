@@ -1,4 +1,4 @@
-name: Deploy camp stack
+name: Build and deploy camp stack
 on:
   workflow_dispatch:
     inputs:
@@ -6,8 +6,13 @@ on:
         type: choice
         options: [staging, production]
         required: true
+      deploy:
+        description: Install on Lightsail after publishing both architectures
+        type: boolean
+        default: false
 permissions:
   contents: read
+  packages: write
 concurrency:
   group: camp-${{ inputs.target }}
   cancel-in-progress: false
@@ -15,7 +20,7 @@ jobs:
   release:
     if: (inputs.target == 'staging' && github.ref == 'refs/heads/develop') || (inputs.target == 'production' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     environment: ${{ inputs.target }}
     services:
       postgres:
@@ -39,7 +44,7 @@ jobs:
         with:
           repository: chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-frontend
           ref: ${{ vars.FRONTEND_SHA }}
-          token: ${{ secrets.FRONTEND_READ_TOKEN }}
+          token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
           path: .cache/frontend
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -64,12 +69,39 @@ jobs:
           npm run lint
           npm test
           npm run build
-      - name: Package both images
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish and verify multi-platform images
         run: |
-          docker build -t camp-backend:$RELEASE .
-          docker build --build-arg VITE_LIFF_ID="$VITE_LIFF_ID" --build-arg VITE_API_BASE_URL=/api -t camp-frontend:$RELEASE .cache/frontend
-          docker save camp-backend:$RELEASE camp-frontend:$RELEASE | gzip > stack.tar.gz
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          for service in backend frontend; do
+            image="$registry/camp-$service:$RELEASE"
+            context=.
+            args=()
+            if [[ "$service" == frontend ]]; then
+              context=.cache/frontend
+              args+=(--build-arg "VITE_LIFF_ID=$VITE_LIFF_ID" --build-arg VITE_API_BASE_URL=/api)
+            fi
+            docker buildx build --platform linux/amd64,linux/arm64 --push \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --metadata-file "$RUNNER_TEMP/$service.json" \
+              --tag "$image" "${args[@]}" "$context"
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/$service.json")
+            docker buildx imagetools inspect --raw "${image%:*}@$digest" > "$RUNNER_TEMP/$service-index.json"
+            jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] |
+              (index("amd64") != null and index("arm64") != null)' "$RUNNER_TEMP/$service-index.json"
+            echo "- $image ($digest) linux/amd64, linux/arm64" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Install on Lightsail
+        if: inputs.deploy
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           HOST_KEYS: ${{ secrets.SSH_KNOWN_HOSTS }}
@@ -84,6 +116,19 @@ jobs:
           printf '%s\n' "$HOST_KEYS" > ~/.ssh/known_hosts
           opts=(-i ~/.ssh/camp_key -o BatchMode=yes -o StrictHostKeyChecking=yes)
           dest="$USERNAME@$HOST"
-          ssh "${opts[@]}" "$dest" 'cd /opt/camp && test -s .env && test -s backend.env'
+          machine=$(ssh "${opts[@]}" "$dest" 'cd /opt/camp && test -s .env && test -s backend.env && uname -m')
+          case "$machine" in
+            x86_64|amd64) arch=amd64 ;;
+            aarch64|arm64) arch=arm64 ;;
+            *) echo "Unsupported host: $machine" >&2; exit 1 ;;
+          esac
+          for service in backend frontend; do
+            digest=$(jq -er --arg arch "$arch" '.manifests[] |
+              select(.platform.os=="linux" and .platform.architecture==$arch) | .digest' "$RUNNER_TEMP/$service-index.json")
+            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/camp-$service@$digest"
+            docker pull --platform "linux/$arch" "$ref"
+            docker tag "$ref" "camp-$service:$RELEASE"
+          done
+          docker save "camp-backend:$RELEASE" "camp-frontend:$RELEASE" | gzip > stack.tar.gz
           scp "${opts[@]}" stack.tar.gz deploy/{Caddyfile,compose.yaml,release.sh} "$dest:/opt/camp/"
           ssh "${opts[@]}" "$dest" "cd /opt/camp && docker load -i stack.tar.gz && bash release.sh $RELEASE"

@@ -139,3 +139,42 @@ func TestExcelUpload(t *testing.T) {
 		t.Fatal("retired code accepted")
 	}
 }
+
+func TestCSVGroupImport(t *testing.T) {
+	f := setup(t)
+	preview := func(data string) object {
+		var buf bytes.Buffer
+		w := multipart.NewWriter(&buf)
+		if err := w.WriteField("type", "groups"); err != nil {
+			t.Fatal(err)
+		}
+		part, err := w.CreateFormFile("file", "groups.csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = part.Write([]byte("\ufeffcode,name,color\r\n" + data)); err != nil {
+			t.Fatal(err)
+		}
+		if err = w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/admin/imports/preview", &buf)
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		return f.send(f.admin, req, 200).(object)
+	}
+	a := preview("001,กลุ่มหนึ่ง,#ff00ff\n001,duplicate,\nG,existing,\n")
+	if a["toCreate"] != float64(1) || len(a["errors"].([]any)) != 2 {
+		t.Fatal(a)
+	}
+	stale := preview("002,second,\n001,first,\n")
+	commit := func(p object, status int) {
+		f.call(f.admin, "POST", "/admin/imports/"+p["importId"].(string)+"/commit", "", status)
+	}
+	commit(a, 200)
+	commit(a, 404)
+	commit(stale, 409)
+	var ok bool
+	if err := f.pool.QueryRow(t.Context(), "SELECT EXISTS(SELECT FROM groups WHERE code='001' AND name='กลุ่มหนึ่ง') AND NOT EXISTS(SELECT FROM groups WHERE code='002')").Scan(&ok); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+}

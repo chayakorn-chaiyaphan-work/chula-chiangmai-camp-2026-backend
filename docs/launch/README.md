@@ -11,7 +11,7 @@ Updated 2026-12-15. Track remaining work here. Open only the relevant phase and 
 | [5](05-engineering.md) | Product decisions, fixes, acceptance tests | Start P1 now |
 | [6](06-roster.md) | Rosters, schedule and launch data | Start synthetic fixtures now |
 
-**Baseline** Frontend dev4 at 2ccc759 and backend develop at bf407e5 are on GitHub. The Compose stack has passed a local smoke test. The 84 OpenAPI operations match by method and path. Full payload compatibility, real S3, LINE and cloud deployment still need validation.
+**Phase 1** Use the paired commit IDs in the GitHub Actions summary to identify a release. Local checks use a disposable database and synthetic credentials. Real LINE sign-in, private S3, deployment, production backups and device acceptance remain separate launch gates. See [operator procedures](operator.md) and [department codes](departments.md).
 
 **Release order** Run phases 1, 2 and 5 in parallel. Deploy staging via phase 3. Exercise phase 4 and synthetic phase 6 data. Resolve P1 issues and run the load and recovery tests. Finish phase 3 production deployment before importing approved real data.
 

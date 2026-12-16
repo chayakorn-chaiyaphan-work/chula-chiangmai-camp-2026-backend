@@ -2,12 +2,15 @@ package camp
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
+	"io"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/jackc/pgx/v5"
@@ -64,6 +67,8 @@ AND candidate<>ALL(coalesce($2::text[],'{}')) ORDER BY n LIMIT 1`, prefix, reser
 func columns(kind string) []string {
 	fields := strings.Fields("code firstName lastName nickname phone emergencyContactName emergencyContactPhone religion dietType foodAllergies medicalConditions drugAllergies groupCode")
 	switch kind {
+	case "groups":
+		return []string{"code", "name", "color"}
 	case "participants":
 		return append(fields, "school", "grade")
 	case "staff":
@@ -110,6 +115,23 @@ type importRow struct {
 func parseRow(kind string, values []string) (importRow, string) {
 	fields := columns(kind)
 	item := importRow{Profile: object{}, Departments: []string{}}
+	if len(values) > len(fields) {
+		return item, "columns"
+	}
+	if kind == "groups" {
+		if len(values) < 1 || strings.TrimSpace(values[0]) == "" {
+			return item, "code"
+		}
+		item.Code = strings.TrimSpace(values[0])
+		if len(values) < 2 || strings.TrimSpace(values[1]) == "" {
+			return item, "name"
+		}
+		item.Profile["name"] = strings.TrimSpace(values[1])
+		if len(values) == 3 {
+			item.Profile["color"] = strings.TrimSpace(values[2])
+		}
+		return item, ""
+	}
 	for i, key := range fields {
 		value := ""
 		if i < len(values) {
@@ -159,6 +181,33 @@ func parseRow(kind string, values []string) (importRow, string) {
 	}
 	return item, ""
 }
+func readImportRows(stream io.Reader, filename string) ([][]string, error) {
+	if strings.HasSuffix(strings.ToLower(filename), ".csv") {
+		reader := csv.NewReader(stream)
+		rows, err := reader.ReadAll()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			for _, cell := range row {
+				if !utf8.ValidString(cell) || strings.ContainsRune(cell, 0) {
+					return nil, errors.New("invalid CSV encoding")
+				}
+			}
+		}
+		if len(rows) > 0 {
+			rows[0][0] = strings.TrimPrefix(rows[0][0], "\ufeff")
+		}
+		return rows, nil
+	}
+	book, err := excelize.OpenReader(stream, excelize.Options{UnzipSizeLimit: 32 << 20, UnzipXMLSizeLimit: 8 << 20})
+	if err != nil {
+		return nil, err
+	}
+	defer book.Close()
+	return book.GetRows(book.GetSheetName(0))
+}
+
 func preview(r *request) (any, error) {
 	kind := r.FormValue("type")
 	fields := columns(kind)
@@ -174,13 +223,11 @@ func preview(r *request) (any, error) {
 		return nil, err
 	}
 	defer stream.Close()
-	book, err := excelize.OpenReader(stream, excelize.Options{UnzipSizeLimit: 32 << 20, UnzipXMLSizeLimit: 8 << 20})
+	rows, err := readImportRows(stream, header.Filename)
 	if err != nil {
 		return nil, invalid("file")
 	}
-	defer book.Close()
-	rows, err := book.GetRows(book.GetSheetName(0))
-	if err != nil || len(rows) < 2 || !slices.Equal(rows[0], fields) {
+	if len(rows) < 2 || !slices.Equal(rows[0], fields) {
 		return nil, invalid("headers")
 	}
 	valid := []importRow{}
@@ -198,7 +245,16 @@ func preview(r *request) (any, error) {
 				return nil, err
 			}
 		}
-		if bad == "" {
+		if bad == "" && kind == "groups" {
+			var exists bool
+			if err := r.tx.QueryRow(r.ctx, "SELECT EXISTS(SELECT FROM groups WHERE code=$1)", item.Code).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if exists || seen[item.Code] {
+				bad = "code"
+			}
+			seen[item.Code] = true
+		} else if bad == "" {
 			personType := "participant"
 			if kind == "staff" {
 				personType = "staff"
@@ -269,7 +325,7 @@ func commitImport(r *request) (any, error) {
 		return nil, err
 	}
 	var reserved []string
-	if kind != "faculty_results" {
+	if kind != "faculty_results" && kind != "groups" {
 		prefix := "N"
 		if kind == "staff" {
 			prefix = "P"
@@ -284,6 +340,17 @@ func commitImport(r *request) (any, error) {
 		}
 	}
 	for _, row := range rows {
+		if kind == "groups" {
+			var created string
+			err := r.tx.QueryRow(r.ctx, "INSERT INTO groups(code,name,color,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO NOTHING RETURNING id::text", row.Code, text(row.Profile, "name"), text(row.Profile, "color"), r.UserID).Scan(&created)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, response.Conflict("STALE_IMPORT", "group exists; preview again", nil)
+			}
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if row.ID != "" {
 			var version string
 			err = r.tx.QueryRow(r.ctx, "SELECT xmin::text FROM camp_people WHERE id=$1 AND purged_at IS NULL FOR UPDATE", row.ID).Scan(&version)

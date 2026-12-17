@@ -77,7 +77,7 @@ func rounds(r *request) (any, error) {
 		return r.created(r.one(roundQuery+" WHERE d.id=$1", id))
 	}
 	if strings.HasSuffix(r.Route().Path, "/current") {
-		return r.one(roundQuery + currentRound)
+		return r.one("SELECT coalesce((" + roundQuery + currentRound + "),'{}'::jsonb)")
 	}
 	return r.list(roundQuery + " ORDER BY starts_at DESC")
 }

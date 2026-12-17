@@ -8,8 +8,8 @@ func TestAuditAndPreview(t *testing.T) {
 	if len(f.call(f.admin, "GET", "/admin/audit?kind=export", "", 200).([]any)) != 1 {
 		t.Fatal("missing export")
 	}
-	me := f.call(f.admin, "POST", "/admin/view-as", `{"userId":"`+f.participant+`"}`, 200).(object)
-	if me["user"].(object)["id"] != f.participant {
-		t.Fatal(me)
+	f.call(f.admin, "POST", "/admin/view-as", `{"userId":"`+f.participant+`"}`, 403)
+	if len(f.call(f.admin, "GET", "/admin/checkin-rounds/current", "", 200).(object)) != 0 {
+		t.Fatal("unexpected round")
 	}
 }

@@ -3,40 +3,20 @@ package camp
 import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
-	"github.com/google/uuid"
+
 	"sort"
 )
 
 func (api *API) viewAs(r *request) (any, error) {
-	var target *uuid.UUID
-	var data any
-	var err error
 	if r.Method() == "POST" {
-		var b struct{ UserID uuid.UUID }
-		if response.DecodeJSON(r, &b) != nil || b.UserID == uuid.Nil || b.UserID == r.ActorID {
-			return nil, invalid("userId")
-		}
-		target = &b.UserID
-		effective := *r.Principal
-		if err = r.tx.QueryRow(r.ctx, `SELECT role FROM users WHERE id=$1 AND is_active AND NOT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND suspended)`, target).Scan(&effective.Role); err != nil {
-			return nil, err
-		}
-		effective.UserID = *target
-		r.Principal = &effective
-		data, err = me(r)
-		if err != nil {
-			return nil, err
-		}
+		return nil, response.Forbidden("real account preview is disabled")
 	}
-	token, expires, err := api.Tokens.SwitchView(session.Token(r), target)
+	token, expires, err := api.Tokens.SwitchView(session.Token(r), nil)
 	if err != nil {
 		return nil, response.Unauthorized("invalid session")
 	}
 	api.Cookies.Set(r, token, expires)
-	if target == nil {
-		return r.noContent(nil)
-	}
-	return data, nil
+	return r.noContent(nil)
 }
 func auditLog(r *request) (any, error) {
 	return r.list(`SELECT jsonb_build_object('id',a.id,'kind',a.kind,'action',a.action,'actorName',u.display_name,'actorRole',u.role,'impersonatingName',v.display_name,'targetType',a.action,'targetName',coalesce(p.profile->>'nickname',a.target),'category',a.category,'createdAt',a.created_at)

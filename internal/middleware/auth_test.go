@@ -58,8 +58,8 @@ func TestViewAsScope(t *testing.T) {
 		status       int
 		code         string
 	}{
-		{"GET", "/mentor", 200, ""}, {"GET", "/manage", 403, "FORBIDDEN"}, {"GET", "/admin", 403, "FORBIDDEN"},
-		{"POST", "/write", 403, "READ_ONLY_IMPERSONATION"}, {"DELETE", "/admin/view-as", 204, ""},
+		{"GET", "/mentor", 401, "UNAUTHENTICATED"}, {"GET", "/manage", 401, "UNAUTHENTICATED"}, {"GET", "/admin", 401, "UNAUTHENTICATED"},
+		{"POST", "/write", 401, "UNAUTHENTICATED"}, {"DELETE", "/admin/view-as", 204, ""},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: "session"})

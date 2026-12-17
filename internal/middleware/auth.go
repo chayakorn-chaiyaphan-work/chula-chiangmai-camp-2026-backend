@@ -54,16 +54,7 @@ func Authenticate(tokens tokenParser, users userReader) fiber.Handler {
 			}
 			exit := c.Method() == fiber.MethodDelete && c.Path() == "/admin/view-as"
 			if !exit {
-				if c.Method() != fiber.MethodGet {
-					return response.NewError(fiber.StatusForbidden, "READ_ONLY_IMPERSONATION", "view-as is read-only", nil)
-				}
-				user, err = users.GetUserByID(c.Context(), *claims.ViewAs)
-				if errors.Is(err, pgx.ErrNoRows) || (err == nil && !user.IsActive) {
-					return response.Forbidden("view-as target unavailable")
-				}
-				if err != nil {
-					return response.Internal(fmt.Errorf("load view-as target: %w", err))
-				}
+				return response.Unauthorized("sign in again to end the retired preview session")
 			}
 		}
 		c.Locals(principalKey, &models.Principal{ActorID: actorID, UserID: user.ID, Role: user.Role, SessionVersion: user.SessionVersion})

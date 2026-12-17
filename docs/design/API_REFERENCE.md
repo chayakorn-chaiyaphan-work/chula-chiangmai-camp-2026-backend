@@ -1655,24 +1655,7 @@ Responses
 | 200 | — |
 
 ### `POST /admin/view-as`
-
-**ดูในมุมมองของ user (4.25) — อ่านอย่างเดียว ทุก non-GET ได้ 403 READ_ONLY_IMPERSONATION**
-
-ใครเรียกได้: Admin
-
-Request
-
-Content-Type: `application/json`
-
-| field | type | บังคับ | หมายเหตุ |
-|---|---|---|---|
-| `userId` | string | ✓ |  |
-
-Responses
-
-| HTTP | ผล |
-|---|---|
-| 200 | `data`: [Me](#schema-me) |
+Retired. Always returns 403 for an authenticated admin. Role previews use local fixtures only.
 
 ### `DELETE /admin/view-as`
 

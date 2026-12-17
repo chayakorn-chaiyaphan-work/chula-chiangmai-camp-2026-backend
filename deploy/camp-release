@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+cd /opt/camp
+[[ $# == 1 ]] || exit 64
+if [[ "$1" == check ]]; then
+  uname -m
+  docker version --format '{{.Server.Version}}'
+  docker compose version
+  if [[ -s .env && -s backend.env ]]; then echo 'Environment files present'; else echo 'Awaiting environment files'; fi
+  exit 0
+fi
+[[ "$1" =~ ^[a-f0-9]{40}-[a-f0-9]{40}$ ]] || exit 64
+exec 9>/run/camp-release.lock
+flock -n 9
+test -s .env && test -s backend.env || { echo 'Missing environment files'; exit 1; }
+aws sts get-caller-identity --query Account --output text >/dev/null
+docker load
+for app in backend frontend; do
+  [[ "$(docker image inspect --format '{{.Architecture}}' "camp-$app:$1")" == amd64 ]]
+done
+exec bash ./release.sh "$1"

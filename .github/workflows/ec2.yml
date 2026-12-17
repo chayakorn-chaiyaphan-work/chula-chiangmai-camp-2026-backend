@@ -1,0 +1,93 @@
+name: EC2 production SSH
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Check identity, test SSH, or deploy an existing GHCR release
+        type: choice
+        options: [identity, check, deploy]
+        required: true
+      release:
+        description: Exact backend-sha-frontend-sha tag for deploy only
+        required: false
+        type: string
+permissions:
+  id-token: write
+  packages: read
+  contents: read
+concurrency:
+  group: camp-production
+  cancel-in-progress: false
+jobs:
+  ssh:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      INSTANCE: ${{ vars.EC2_INSTANCE_ID }}
+      AZ: ${{ vars.EC2_AZ }}
+      HOST: ${{ vars.SSH_HOST }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      OPERATION: ${{ inputs.operation }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - name: Verify identity subject without logging the token
+        run: |
+          set -euo pipefail
+          curl -fsS -H "Authorization: $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" |
+            python3 -c 'import sys,base64,json; sub=json.loads(base64.urlsafe_b64decode(json.load(sys.stdin)["value"].split(".")[1]+"==="))["sub"];print(sub);open(__import__("os").environ["GITHUB_STEP_SUMMARY"],"a").write(sub+"\n");assert sub=="repo:chayakorn-chaiyaphan-work@331601254/chula-chiangmai-camp-2026-backend@1378250848:environment:production"'
+      - uses: aws-actions/configure-aws-credentials@v5
+        if: inputs.operation != 'identity'
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-2
+          role-session-name: camp-${{ github.run_id }}
+      - name: Prepare Session Manager
+        if: inputs.operation != 'identity'
+        run: |
+          if ! command -v session-manager-plugin >/dev/null; then
+            curl -fsSL https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb -o "$RUNNER_TEMP/ssm.deb"
+            sudo dpkg -i "$RUNNER_TEMP/ssm.deb"
+          fi
+          session-manager-plugin --version
+      - uses: docker/login-action@v3
+        if: inputs.operation == 'deploy'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify pinned SSH host and run the selected operation
+        if: inputs.operation != 'identity'
+        env:
+          HOST_KEYS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$INSTANCE" =~ ^i-[a-f0-9]{17}$ && "$SSH_USER" == campdeploy && "$HOST" =~ ^[0-9.]+$ ]]
+          cd "$RUNNER_TEMP"
+          printf '%s\n' "$HOST_KEYS" > camp-hosts
+          ssh-keygen -F "$HOST" -f camp-hosts >/dev/null
+          ssh-keygen -q -t ed25519 -N '' -f camp-key
+          trap 'rm -f camp-key camp-key.pub camp-hosts' EXIT
+          opts=(-i "$PWD/camp-key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+            -o "HostKeyAlias=$HOST" -o "UserKnownHostsFile=$PWD/camp-hosts"
+            -o "ProxyCommand=aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p")
+          send_key() {
+            aws ec2-instance-connect send-ssh-public-key --instance-id "$INSTANCE" --availability-zone "$AZ" \
+              --instance-os-user "$SSH_USER" --ssh-public-key file://camp-key.pub --output json | jq -e '.Success' >/dev/null
+          }
+          send_key
+          ssh "${opts[@]}" "$SSH_USER@$INSTANCE" check
+          if [[ "$OPERATION" == deploy ]]; then
+            [[ "$RELEASE" =~ ^[a-f0-9]{40}-[a-f0-9]{40}$ ]]
+            for service in backend frontend; do
+              ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/camp-$service:$RELEASE"
+              docker pull --platform linux/amd64 "$ref"
+              docker tag "$ref" "camp-$service:$RELEASE"
+            done
+            send_key
+            docker save "camp-backend:$RELEASE" "camp-frontend:$RELEASE" | gzip -1 |
+              ssh "${opts[@]}" "$SSH_USER@$INSTANCE" "deploy $RELEASE"
+          fi

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  check) exec sudo -n /usr/local/sbin/camp-release check ;;
+  "deploy "*)
+    tag=${SSH_ORIGINAL_COMMAND#deploy }
+    [[ "$tag" =~ ^[a-f0-9]{40}-[a-f0-9]{40}$ ]] || exit 64
+    exec sudo -n /usr/local/sbin/camp-release "$tag" ;;
+  *) exit 64 ;;
+esac

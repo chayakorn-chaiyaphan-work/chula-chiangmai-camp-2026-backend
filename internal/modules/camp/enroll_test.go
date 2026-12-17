@@ -83,4 +83,20 @@ func TestOperatorEnrollment(t *testing.T) {
 	if err := conn.QueryRow(ctx, "SELECT u.role='admin' AND p.account_role='admin' FROM users u JOIN camp_people p ON u.id=p.user_id WHERE p.id=$1", rid).Scan(&admin); err != nil || !admin {
 		t.Fatal("admin role missing", err)
 	}
+	run("chair-admin", "reg-user", rid, "reject")
+	f.exec("INSERT INTO users(line_user_id) VALUES('chair-user')")
+	if err := conn.QueryRow(ctx, "SELECT id::text FROM users WHERE line_user_id='chair-user'").Scan(&f.participant); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(ctx, "INSERT INTO camp_people(code,profile,kind,departments) VALUES('P003','{}','staff','{CHAIR}') RETURNING id::text").Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	run("registration-admin", "chair-user", rid, "reject")
+	run("staff", "chair-user", rid, "reject")
+	run("chair-admin", "wrong", rid, "reject")
+	run("chair-admin", "chair-user", rid, "assigned")
+	run("chair-admin", "chair-user", rid, "unchanged")
+	if err := conn.QueryRow(ctx, "SELECT u.role='admin' AND p.account_role='admin' FROM users u JOIN camp_people p ON u.id=p.user_id WHERE p.id=$1", rid).Scan(&admin); err != nil || !admin {
+		t.Fatal("chair role missing", err)
+	}
 }

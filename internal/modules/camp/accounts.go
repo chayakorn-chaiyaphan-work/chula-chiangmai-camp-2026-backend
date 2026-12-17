@@ -13,10 +13,12 @@ const groupQuery = `SELECT jsonb_build_object('group',` + groupJSON + `,'rank',s
  'inCampCount',(SELECT count(*) FROM people_status WHERE group_id=g.id AND kind='participant' AND presence='in_camp'))`
 const groupFrom = " FROM groups g JOIN camp_rank s ON s.id=g.id "
 
+const groupOrder = `substring(g.name from '[0-9]+')::numeric NULLS LAST,g.name,g.code`
+
 func groups(r *request) (any, error) {
 	if r.Method() == "GET" {
 		if r.id() == "" {
-			return r.list(groupQuery + groupFrom + " ORDER BY s.rank,g.name")
+			return r.list(groupQuery + groupFrom + " ORDER BY " + groupOrder)
 		}
 		return r.one(groupQuery+"||jsonb_build_object('members',coalesce((SELECT jsonb_agg("+directoryItem+") FROM people_status p WHERE p.group_id=g.id AND p.kind='participant'),'[]'))"+groupFrom+" WHERE g.id=$1", r.id())
 	}

@@ -8,7 +8,7 @@ import (
 )
 
 const personRef = `jsonb_build_object('id',p.id,'type',p.kind,'name',p.full_name,'nickname',p.profile->>'nickname','groupName',p.group_name,'department',p.departments[1])`
-const presenceItem = `jsonb_build_object('subject',` + personRef + `,'status',p.presence,'note',p.note,'updatedAt',p.presence_time,'updatedByName',p.updated_by,'source',CASE WHEN p.checkin IS NOT NULL THEN 'checkin' WHEN p.presence_time IS NOT NULL THEN 'admin' END)`
+const presenceItem = `jsonb_build_object('subject',` + personRef + `,'status',coalesce(p.presence,'not_arrived'),'note',p.note,'updatedAt',p.presence_time,'updatedByName',p.updated_by,'source',CASE WHEN p.checkin IS NOT NULL THEN 'checkin' WHEN p.presence_time IS NOT NULL THEN 'admin' END)`
 const personFilter = ` WHERE NOT p.suspended AND ($1::text='all' OR p.kind=$1) AND ($2::text='' OR p.group_id::text=$2) AND ($3::text='' OR $3=ANY(p.departments)) AND concat_ws(' ',p.full_name,p.profile->>'nickname',p.group_name,array_to_string(p.departments,' ')) ILIKE '%'||$4::text||'%' `
 
 func presence(r *request) (any, error) {
@@ -19,7 +19,7 @@ func presence(r *request) (any, error) {
 	if kind != "staff" && kind != "participant" {
 		return nil, invalid("type")
 	}
-	items, err := r.list("SELECT "+presenceItem+" FROM people_status p"+personFilter+" AND ($5::text='' OR p.presence=$5) ORDER BY p.full_name", kind, r.Query("groupId"), r.Query("department"), r.Query("q"), r.Query("status"))
+	items, err := r.list("SELECT "+presenceItem+" FROM people_status p"+personFilter+" AND ($5::text='' OR coalesce(p.presence,'not_arrived')=$5) ORDER BY p.full_name", kind, r.Query("groupId"), r.Query("department"), r.Query("q"), r.Query("status"))
 	counts := map[string]int{"in_camp": 0, "temporarily_out": 0, "left_camp": 0, "not_arrived": 0}
 	for _, v := range items {
 		if status := text(v, "status"); status != "" {

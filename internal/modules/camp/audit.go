@@ -49,7 +49,7 @@ func reports(r *request) (any, error) {
 	queries := map[string]string{
 		"medical":  `SELECT jsonb_build_object('name',full_name,'group',group_name,'medicalConditions',profile->>'medicalConditions','drugAllergies',profile->>'drugAllergies','foodAllergies',profile->>'foodAllergies') FROM people_status WHERE NOT suspended`,
 		"meals":    `SELECT jsonb_build_object('dietType',coalesce(profile->>'dietType','none'),'type',kind,'count',count(*)) FROM camp_people WHERE NOT suspended GROUP BY kind,profile->>'dietType'`,
-		"scores":   `SELECT jsonb_build_object('group',g.name,'rank',s.rank,'totalScore',s.total) FROM camp_rank s JOIN groups g ON s.id=g.id ORDER BY s.rank`,
+		"scores":   `SELECT jsonb_build_object('group',g.name,'rank',s.rank,'totalScore',s.total) FROM camp_rank s JOIN groups g ON s.id=g.id ORDER BY s.rank,` + groupOrder,
 		"roster":   `SELECT jsonb_build_object('name',full_name,'nickname',profile->>'nickname','type',kind,'code',code,'group',group_name,'phone',profile->>'phone') FROM people_status WHERE NOT suspended`,
 		"checkins": `SELECT jsonb_build_object('name',p.full_name,'type',p.kind,'group',p.group_name,'status',p.presence,'round',d.label,'checkedInAt',c.created_at) FROM people_status p LEFT JOIN rounds d ON true LEFT JOIN checkins c ON c.person=p.id AND c.round_id=d.id AND c.cancelled_at IS NULL WHERE NOT p.suspended`,
 	}

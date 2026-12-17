@@ -24,7 +24,7 @@ func member(r *request) (any, error) {
 	return r.one("SELECT "+friend+peers+` AND coalesce(p.user_id,p.id)=$2 AND (SELECT (settings#>>'{features,friendProfiles}')::boolean FROM camp_settings)`, r.UserID, r.Params("userId"))
 }
 func scoreboard(r *request) (any, error) {
-	return r.one(`SELECT jsonb_build_object('visible',v,'entries',CASE WHEN v THEN coalesce((SELECT jsonb_agg(jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',s.rank) ORDER BY s.rank,g.name) FROM groups g JOIN camp_rank s ON s.id=g.id),'[]') ELSE '[]'::jsonb END)
+	return r.one(`SELECT jsonb_build_object('visible',v,'entries',CASE WHEN v THEN coalesce((SELECT jsonb_agg(jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',s.rank) ORDER BY s.rank,`+groupOrder+`) FROM groups g JOIN camp_rank s ON s.id=g.id),'[]') ELSE '[]'::jsonb END)
  FROM (SELECT $1::boolean OR (settings->>'scoreboardVisible')::boolean AS v FROM camp_settings) cfg`, r.Role != "participant")
 }
 

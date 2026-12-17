@@ -15,3 +15,5 @@ docs
 bin
 coverage.out
 README.md
+rawfile
+scripts

@@ -11,3 +11,5 @@ coverage.out
 *.log
 .idea/
 .vscode/
+/rawfile/
+/scripts/

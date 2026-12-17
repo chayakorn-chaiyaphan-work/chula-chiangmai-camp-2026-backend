@@ -6,6 +6,6 @@
 - [ ] Test N001 preview, cancel, confirm, repeat claim, expired preview and admin unlink. Confirm no contact or health data appears during preview. Document the remaining identity risk of self-confirmation.
 - [ ] Verify approved staff enrollment and department access. A P code is an attendance identifier. It must not grant privileged access by itself.
 - [ ] Before release, ensure login-only startup works without Messaging API credentials and disable LINE announcement delivery. No webhook is planned.
-- [ ] Test Rich Menu links for participants, staff and admins. Confirm all destinations load directly and enforce role access.
+- [ ] Complete the [LINE Official Account checklist](04a-line-oa.md). Verify the shared menu opens the correct home for each role.
 
 **Exit** Record device coverage and expected versus actual results. Never include ID tokens, cookies or real contact details.

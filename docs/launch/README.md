@@ -1,13 +1,14 @@
 # CUCM 26 launch checklist
 
-Updated 2026-12-15. Track remaining work here. Open only the relevant phase and the [deployment runbook](../../deploy/README.md). Mark a box complete after recording the environment, date, commit pair and evidence. Never attach secrets or real roster data.
+Updated 2026-12-17. Track remaining work here. Open only the relevant phase and the [deployment runbook](../../deploy/README.md). Mark a box complete after recording the environment, date, commit pair and evidence. Never attach secrets or real roster data.
 
 | Phase | Scope | Start when |
 | --- | --- | --- |
 | [1](01-infrastructure.md) | Lightsail, budget, DNS, S3 | Cost owner approves |
 | [2](02-data.md) | Supabase, migrations, first admin | Test database provisioned |
 | [3](03-release.md) | GitHub Actions, staging, rollback, production | 1 and 2 ready for staging |
-| [4](04-line.md) | LIFF, webhooks, messaging | Staging reachable via HTTPS |
+| [4](04-line.md) | LINE Login and LIFF | Check settings now, test on the configured HTTPS origin |
+| [4A](04a-line-oa.md) | LINE Official Account, add-friend QR and Rich Menu | Prepare now, publish after live LIFF checks |
 | [5](05-engineering.md) | Product decisions, fixes, acceptance tests | Start P1 now |
 | [6](06-roster.md) | Rosters, schedule and launch data | Start synthetic fixtures now |
 

@@ -157,6 +157,10 @@ func parseRow(kind string, values []string) (importRow, string) {
 				item.Departments = append(item.Departments, d)
 			}
 		case "academicYear":
+			if value == graduateYear {
+				item.Profile[key] = graduateYear
+				continue
+			}
 			year, err := strconv.Atoi(value)
 			if err != nil || year < 1 || year > 10 {
 				return item, key
@@ -164,7 +168,12 @@ func parseRow(kind string, values []string) (importRow, string) {
 			item.Profile[key] = year
 		default:
 			switch key {
-			case "firstName", "lastName", "nickname", "phone", "school", "grade", "emergencyContactName", "emergencyContactPhone":
+			case "phone", "emergencyContactName", "emergencyContactPhone":
+				if value == "" || value == "-" {
+					// Keep any existing contact details when importing an incomplete roster.
+					continue
+				}
+			case "firstName", "lastName", "nickname", "school", "grade":
 				if value == "" {
 					return item, key
 				}

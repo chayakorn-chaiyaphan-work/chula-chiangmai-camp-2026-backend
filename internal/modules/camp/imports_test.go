@@ -66,3 +66,26 @@ func TestRosterDepartments(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionalRosterContactsAndGraduate(t *testing.T) {
+	for _, kind := range []string{"staff", "participants"} {
+		cells := []string{"P111", "First", "Last", "Nick", "", "-", "", "", "none", "", "", "", "", "Faculty", "บัณฑิต", "GROUP"}
+		if kind == "participants" {
+			cells = append(cells[:13], "School", "5")
+			cells[0] = "N111"
+		}
+		row, bad := parseRow(kind, cells)
+		if bad != "" || text(row.Profile, "phone") != "" || text(row.Profile, "emergencyContactName") != "" || text(row.Profile, "emergencyContactPhone") != "" {
+			t.Fatalf("%s: %s", kind, bad)
+		}
+		if kind == "staff" {
+			if row.Profile["academicYear"] != "บัณฑิต" || !validAcademicYear(row.Profile["academicYear"]) {
+				t.Fatal("graduate missing")
+			}
+			cells[14] = "11"
+			if _, bad = parseRow(kind, cells); bad != "academicYear" {
+				t.Fatal("invalid year accepted")
+			}
+		}
+	}
+}

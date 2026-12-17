@@ -43,6 +43,13 @@ func groups(r *request) (any, error) {
 	}
 }
 
+const graduateYear = "บัณฑิต"
+
+func validAcademicYear(value any) bool {
+	n, ok := value.(float64)
+	return value == graduateYear || (ok && n == float64(int(n)) && n >= 1 && n <= 10)
+}
+
 type profileInput struct {
 	FirstName string `json:"firstName,omitempty"`
 	LastName  string `json:"lastName,omitempty"`
@@ -58,7 +65,7 @@ type profileInput struct {
 	School    string `json:"school,omitempty"`
 	Grade     string `json:"grade,omitempty"`
 	Faculty   string `json:"faculty,omitempty"`
-	Year      int    `json:"academicYear,omitempty"`
+	Year      any    `json:"academicYear,omitempty"`
 }
 
 func editPerson(r *request) (any, error) {
@@ -87,7 +94,7 @@ func editPerson(r *request) (any, error) {
 			return nil, invalid(key)
 		}
 		if key == "academicYear" {
-			if n, ok := val.(float64); !ok || n != float64(int(n)) || n < 1 || n > 10 {
+			if !validAcademicYear(val) {
 				return nil, invalid(key)
 			}
 		} else if _, ok := val.(string); !ok {
@@ -122,6 +129,9 @@ func accounts(r *request) (any, error) {
 	}
 	if err := response.DecodeJSON(r, &b); err != nil {
 		return nil, err
+	}
+	if b.Year != nil && !validAcademicYear(b.Year) {
+		return nil, invalid("academicYear")
 	}
 	for _, d := range b.Departments {
 		if !slices.Contains(departments, d) {

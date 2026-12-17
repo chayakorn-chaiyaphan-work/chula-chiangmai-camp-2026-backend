@@ -38,6 +38,7 @@ func TestOperatorEnrollment(t *testing.T) {
 	run("bootstrap", subject, nil, "reject")
 	run("recover", "wrong", nil, "reject")
 	f.exec("INSERT INTO camp_people(id,code,profile,kind,departments) VALUES($1,'P001','{}','staff','{GROUP,ACTIVITY}')", f.group)
+	run("registration-admin", subject, f.group, "reject")
 	run("staff", "wrong", f.group, "reject")
 	run("staff", subject, f.group, "assigned")
 	run("staff", subject, f.group, "unchanged")
@@ -66,4 +67,20 @@ func TestOperatorEnrollment(t *testing.T) {
 	f.participant = oldAdmin
 	run("disable-admin", "operator-new", nil, "disabled")
 	run("recover", "operator-new", nil, "reject")
+	f.exec("INSERT INTO users(line_user_id) VALUES('reg-user')")
+	if err := conn.QueryRow(ctx, "SELECT id::text FROM users WHERE line_user_id='reg-user'").Scan(&f.participant); err != nil {
+		t.Fatal(err)
+	}
+	var rid string
+	if err := conn.QueryRow(ctx, "INSERT INTO camp_people(code,profile,kind,departments) VALUES('P002','{}','staff','{REGISTRATION}') RETURNING id::text").Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	run("staff", "reg-user", rid, "reject")
+	run("registration-admin", "wrong", rid, "reject")
+	run("registration-admin", "reg-user", rid, "assigned")
+	run("registration-admin", "reg-user", rid, "unchanged")
+	var admin bool
+	if err := conn.QueryRow(ctx, "SELECT u.role='admin' AND p.account_role='admin' FROM users u JOIN camp_people p ON u.id=p.user_id WHERE p.id=$1", rid).Scan(&admin); err != nil || !admin {
+		t.Fatal("admin role missing", err)
+	}
 }

@@ -18,13 +18,15 @@ BEGIN
         INSERT INTO camp_audit(kind,action,target,category)
         VALUES('operator','disable-admin',account::text,session_user);
         RETURN 'disabled';
-    ELSIF operation = 'staff' THEN
+    ELSIF operation IN ('staff','registration-admin') THEN
+        next_role := CASE WHEN operation='registration-admin' THEN 'admin' ELSE 'staff' END;
         SELECT user_id INTO STRICT linked FROM camp_people
         WHERE id=roster AND kind='staff' AND NOT suspended AND purged_at IS NULL
-          AND coalesce(account_role,'staff')='staff' AND cardinality(departments)>0 FOR UPDATE;
-        IF linked=account AND current_role_name='staff' THEN RETURN 'unchanged'; END IF;
+          AND cardinality(departments)>0
+          AND CASE WHEN operation='registration-admin' THEN 'REGISTRATION'=ANY(departments)
+                   ELSE NOT ('REGISTRATION'=ANY(departments)) AND coalesce(account_role,'staff')='staff' END FOR UPDATE;
+        IF linked=account AND current_role_name=next_role THEN RETURN 'unchanged'; END IF;
         IF linked IS NOT NULL THEN RAISE EXCEPTION 'roster already linked'; END IF;
-        next_role := 'staff';
     ELSIF operation IN ('bootstrap','recover') AND roster IS NULL THEN
         IF current_role_name='admin' THEN RETURN 'unchanged'; END IF;
         IF operation='bootstrap' AND EXISTS(SELECT FROM users WHERE role='admin' AND is_active)
@@ -36,8 +38,8 @@ BEGIN
     IF current_role_name <> 'participant' OR EXISTS(SELECT FROM camp_people WHERE user_id=account)
     THEN RAISE EXCEPTION 'requires an unlinked account'; END IF;
     UPDATE users SET role=next_role,session_version=session_version+1 WHERE id=account;
-    IF operation='staff' THEN
-        UPDATE camp_people SET user_id=account,account_role='staff',linked_at=now() WHERE id=roster;
+    IF operation IN ('staff','registration-admin') THEN
+        UPDATE camp_people SET user_id=account,account_role=next_role,linked_at=now() WHERE id=roster;
     END IF;
     DELETE FROM link_previews lp WHERE lp.account=$2;
     INSERT INTO camp_audit(kind,action,target,category)

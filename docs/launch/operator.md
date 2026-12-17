@@ -15,9 +15,13 @@ The database operator performs these steps in a private psql session with a name
 3. Choose exactly one operation. For staff, import the staff record first, then verify the roster UUID, departments, and assigned group. Public check-in codes are never arguments. The first admin can be created before the roster exists.
 
 ~~~sql
--- Staff enrollment
+-- Non-registration staff enrollment
 \prompt 'Approved staff roster UUID: ' rid
 SELECT pg_temp.camp_enroll('staff', :'uid', :'subject', :'rid');
+
+-- For a verified REGISTRATION roster, use this instead of staff.
+-- Supply rid from the approved staff roster UUID, never from a public code.
+SELECT pg_temp.camp_enroll('registration-admin', :'uid', :'subject', :'rid');
 
 -- First administrator only
 SELECT pg_temp.camp_enroll('bootstrap', :'uid', :'subject');

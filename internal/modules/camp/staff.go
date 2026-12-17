@@ -2,7 +2,6 @@ package camp
 
 import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
-	"slices"
 	"strings"
 )
 
@@ -50,57 +49,23 @@ func directory(r *request) (any, error) {
 	} else if r.Role != "staff" && r.Role != "admin" {
 		return nil, response.Forbidden("staff required")
 	}
-	rows, err := r.list("SELECT "+directoryItem+" FROM people_status p"+personFilter+" ORDER BY p.full_name", kind, group, r.Query("department"), r.Query("q"))
+	query, err := r.rosterSearch()
 	if err != nil {
 		return nil, err
 	}
-	counts := map[string]int{}
-	meals := map[string]map[string]int{}
-	items := []object{}
-	for _, row := range rows {
-		tags, _ := row["tags"].([]any)
-		if own && r.Query("attention") == "true" && len(tags) == 0 {
-			continue
-		}
-		match := true
-		for _, filter := range r.Request().URI().QueryArgs().PeekMulti("tags") {
-			for _, tag := range strings.Split(string(filter), ",") {
-				if tag != "" && !slices.Contains(tags, any(tag)) {
-					match = false
-				}
-			}
-		}
-		for _, tag := range tags {
-			counts[tag.(string)]++
-		}
-		if !match {
-			continue
-		}
-		items = append(items, row)
-		diet := "none"
-		for _, tag := range tags {
-			if tag == "halal" || tag == "vegetarian" || tag == "jay" {
-				diet = tag.(string)
-			}
-		}
-		if meals[diet] == nil {
-			meals[diet] = map[string]int{"total": 0, "participants": 0, "staff": 0}
-		}
-		meals[diet]["total"]++
-		if row["type"] == "staff" {
-			meals[diet]["staff"]++
-		} else {
-			meals[diet]["participants"]++
-		}
+	// The presence marker is internal to meal counting. Keep the shared directory projection unchanged.
+	rows, err := r.list("SELECT "+directoryItem+` || jsonb_build_object('_inCamp',p.presence='in_camp') FROM people_status p`+personFilter+" ORDER BY p.full_name", kind, group, r.Query("department"), query)
+	if err != nil {
+		return nil, err
 	}
+	filters := directoryTags(r.Request().URI().QueryArgs().PeekMulti("tags"))
+	result := filterDirectory(rows, filters, own && r.Query("attention") == "true", !own && kind == "all")
 	if own {
-		return items, nil
+		return result.Items, nil
 	}
-	if kind != "all" {
-		meals = nil
-	}
-	return object{"items": items, "counts": counts, "total": len(items), "mealSummary": meals}, nil
+	return result, nil
 }
+
 func personDetail(r *request) (any, error) {
 	if r.Role != "staff" && r.Role != "admin" {
 		return nil, response.Forbidden("staff required")

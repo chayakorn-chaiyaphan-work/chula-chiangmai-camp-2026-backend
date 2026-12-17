@@ -1,6 +1,9 @@
 package camp
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestScoreFlow(t *testing.T) {
 	f := setup(t)
@@ -14,4 +17,24 @@ func TestScoreFlow(t *testing.T) {
 	f.call(f.admin, "POST", rev, "", 409)
 	f.exec(`UPDATE camp_settings SET settings=settings||'{"scoresLocked":true}'`)
 	f.call(f.admin, "POST", path, body, 423)
+}
+
+func TestScoreBatchOrderAndRollback(t *testing.T) {
+	f := setup(t)
+	const path = "/admin/score-batches"
+	body := fmt.Sprintf(`{"entries":[{"groupId":"%s","points":7},{"groupId":"%s","points":-2}]}`, f.group, f.group)
+	scores := f.call(f.admin, "POST", path, body, 201).([]any)
+	if len(scores) != 2 {
+		t.Fatal(scores)
+	}
+	first, second := scores[0].(object), scores[1].(object)
+	if first["points"] != float64(7) || second["points"] != float64(-2) || first["batchId"] == nil || first["batchId"] != second["batchId"] || first["source"] != "manual" {
+		t.Fatal(scores)
+	}
+	invalid := fmt.Sprintf(`{"entries":[{"groupId":"%s","points":1},{"groupId":"%s","points":0}]}`, f.group, f.group)
+	f.call(f.admin, "POST", path, invalid, 422)
+	var total int
+	if err := f.pool.QueryRow(t.Context(), "SELECT sum(points) FROM score_events WHERE group_id=$1", f.group).Scan(&total); err != nil || total != 5 {
+		t.Fatal(total, err)
+	}
 }

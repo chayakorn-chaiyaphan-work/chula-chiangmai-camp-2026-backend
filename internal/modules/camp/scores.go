@@ -1,9 +1,10 @@
 package camp
 
 import (
+	"strings"
+
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/google/uuid"
-	"strings"
 )
 
 const scoreQuery = `SELECT jsonb_build_object('id',e.id,'batchId',s.batch_id,'group',` + groupJSON + `,'points',e.points,'reason',e.reason,'activityName',a.name,'createdByName',u.display_name,'createdAt',e.created_at,'reversedBy',rev.id,'reversalOf',e.reversal_of,'source',CASE WHEN e.reversal_of IS NOT NULL THEN 'reversal' WHEN sub.id IS NOT NULL THEN 'submission' ELSE coalesce(s.source,'manual') END)
@@ -18,8 +19,12 @@ type entry struct {
 	Points  int
 }
 
+func (e entry) validPoints() bool {
+	return e.Points != 0 && e.Points >= -1000000 && e.Points <= 1000000
+}
+
 func (r *request) recordScore(e entry, reason, source string, batch, activity, reverse *uuid.UUID) (object, error) {
-	if e.Points == 0 || e.Points > 1000000 || e.Points < -1000000 {
+	if !e.validPoints() {
 		return nil, invalid("points")
 	}
 	var id string
@@ -47,17 +52,34 @@ func batch(r *request) (any, error) {
 	if strings.TrimSpace(body.Reason) == "" {
 		body.Reason = "Group score"
 	}
-	id := uuid.New()
-	result := []object{}
-	for _, e := range body.Entries {
-		score, err := r.recordScore(e, body.Reason, "manual", &id, body.ActivityID, nil)
-		if err != nil {
-			return nil, err
+	batchID := uuid.New()
+	ids := make([]string, len(body.Entries))
+	groups := make([]string, len(body.Entries))
+	points := make([]int32, len(body.Entries))
+	for i, e := range body.Entries {
+		if !e.validPoints() {
+			return nil, invalid("points")
 		}
-		result = append(result, score)
+		ids[i], groups[i], points[i] = uuid.NewString(), e.GroupID, int32(e.Points)
 	}
-	return r.created(result, nil)
+	// Separate event IDs preserve input order even when a group appears more than once.
+	err := r.exec(`
+		WITH events AS (
+			INSERT INTO score_events(id, group_id, points, reason, created_by, activity_id)
+			SELECT event_id::uuid, group_id::uuid, points, $4, $5, $6
+			FROM unnest($1::text[], $2::text[], $3::int[]) AS input(event_id, group_id, points)
+			RETURNING id
+		)
+		INSERT INTO score_sources(event_id, batch_id, source)
+		SELECT id, $7, 'manual' FROM events`, ids, groups, points, body.Reason, r.UserID, body.ActivityID, batchID)
+	if err != nil {
+		return nil, err
+	}
+	return r.created(r.list(scoreQuery+`
+		JOIN unnest($1::text[]) WITH ORDINALITY AS input(id, position)
+		  ON e.id = input.id::uuid ORDER BY input.position`, ids))
 }
+
 func reverse(r *request) (any, error) {
 	body := struct{ Reason string }{"Reversal"}
 	if len(r.Body()) > 0 {

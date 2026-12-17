@@ -69,7 +69,7 @@ func main() {
 	app.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.CORSAllowedOrigins,
 		AllowMethods:     []string{fiber.MethodGet, fiber.MethodPost, fiber.MethodPut, fiber.MethodPatch, fiber.MethodOptions, fiber.MethodDelete},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "X-Request-ID"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "X-Request-ID", "X-Roster-Search"},
 		ExposeHeaders:    []string{appmiddleware.RequestIDHeader},
 		AllowCredentials: true,
 		MaxAge:           600,

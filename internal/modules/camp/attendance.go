@@ -19,7 +19,11 @@ func presence(r *request) (any, error) {
 	if kind != "staff" && kind != "participant" {
 		return nil, invalid("type")
 	}
-	items, err := r.list("SELECT "+presenceItem+" FROM people_status p"+personFilter+" AND ($5::text='' OR coalesce(p.presence,'not_arrived')=$5) ORDER BY p.full_name", kind, r.Query("groupId"), r.Query("department"), r.Query("q"), r.Query("status"))
+	query, err := r.rosterSearch()
+	if err != nil {
+		return nil, err
+	}
+	items, err := r.list("SELECT "+presenceItem+" FROM people_status p"+personFilter+" AND ($5::text='' OR coalesce(p.presence,'not_arrived')=$5) ORDER BY p.full_name", kind, r.Query("groupId"), r.Query("department"), query, r.Query("status"))
 	counts := map[string]int{"in_camp": 0, "temporarily_out": 0, "left_camp": 0, "not_arrived": 0}
 	for _, v := range items {
 		if status := text(v, "status"); status != "" {

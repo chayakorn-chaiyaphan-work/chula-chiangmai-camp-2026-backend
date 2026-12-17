@@ -239,74 +239,22 @@ func preview(r *request) (any, error) {
 	if len(rows) < 2 || !slices.Equal(rows[0], fields) {
 		return nil, invalid("headers")
 	}
-	valid := []importRow{}
+	candidates := make([]importRow, len(rows)-1)
+	fieldsWithErrors := make([]string, len(candidates))
+	for i, values := range rows[1:] {
+		candidates[i], fieldsWithErrors[i] = parseRow(kind, values)
+	}
+	lookup, err := r.importLookup(kind, candidates, fieldsWithErrors)
+	if err != nil {
+		return nil, err
+	}
+	valid := make([]importRow, 0, len(candidates))
 	problems := []object{}
 	updates := 0
-	seen := map[string]bool{}
-	mentors := map[string]int{}
-	for i, values := range rows[1:] {
-		item, bad := parseRow(kind, values)
-		if bad == "" && item.Group != "" {
-			err = r.tx.QueryRow(r.ctx, "SELECT id::text FROM groups WHERE code=$1", item.Group).Scan(&item.Group)
-			if errors.Is(err, pgx.ErrNoRows) {
-				bad = "groupCode"
-			} else if err != nil {
-				return nil, err
-			}
-		}
-		if bad == "" && kind == "groups" {
-			var exists bool
-			if err := r.tx.QueryRow(r.ctx, "SELECT EXISTS(SELECT FROM groups WHERE code=$1)", item.Code).Scan(&exists); err != nil {
-				return nil, err
-			}
-			if exists || seen[item.Code] {
-				bad = "code"
-			}
-			seen[item.Code] = true
-		} else if bad == "" {
-			personType := "participant"
-			if kind == "staff" {
-				personType = "staff"
-			}
-			var count int
-			var retired bool
-			err = r.tx.QueryRow(r.ctx, `SELECT count(*),coalesce(min(id::text),''),coalesce(min(xmin::text),''),EXISTS(SELECT FROM retired_roster_codes WHERE code=$2) FROM camp_people WHERE kind=$1 AND
- (($2::text<>'' AND code=$2) OR ($2='' AND profile->>'firstName'=$3 AND profile->>'lastName'=$4 AND coalesce(profile->>'school','')=coalesce($5::text,'')))`, personType, item.Code, item.Profile["firstName"], item.Profile["lastName"], item.Profile["school"]).Scan(&count, &item.ID, &item.Version, &retired)
-			if err != nil {
-				return nil, err
-			}
-			key := item.ID
-			if key == "" {
-				key = item.Code
-			}
-			if key == "" {
-				key = strings.Join([]string{item.Profile["firstName"].(string), item.Profile["lastName"].(string), text(item.Profile, "school")}, "/")
-			}
-			if retired || count > 1 || seen[key] || kind == "faculty_results" && count == 0 {
-				bad = "code"
-			}
-			if bad == "" && kind == "staff" {
-				var occupied int
-				var assigned, missingDepartment bool
-				err = r.tx.QueryRow(r.ctx, `SELECT
- (SELECT count(*) FROM camp_people WHERE kind='staff' AND group_id=nullif($1,'')::uuid),
- EXISTS(SELECT FROM camp_people WHERE id::text=$2 AND group_id=nullif($1,'')::uuid),
- EXISTS(SELECT FROM camp_people WHERE id::text=$2 AND group_id IS NOT NULL AND NOT $3::boolean)`,
-					item.Group, item.ID, slices.Contains(item.Departments, "GROUP")).Scan(&occupied, &assigned, &missingDepartment)
-				if err != nil {
-					return nil, err
-				}
-				if !assigned && occupied+mentors[item.Group] >= 3 {
-					bad = "groupCode"
-				} else if missingDepartment {
-					bad = "departments"
-				} else if item.Group != "" && !assigned {
-					mentors[item.Group]++
-				}
-			}
-			if bad == "" {
-				seen[key] = true
-			}
+	for i, item := range candidates {
+		bad := fieldsWithErrors[i]
+		if bad == "" {
+			bad = lookup.validate(kind, &item)
 		}
 		if bad != "" {
 			problems = append(problems, object{"row": i + 2, "field": bad, "message": "invalid, duplicate or ambiguous value"})
@@ -351,47 +299,7 @@ func commitImport(r *request) (any, error) {
 		}
 	}
 	for _, row := range rows {
-		if kind == "groups" {
-			var created string
-			err := r.tx.QueryRow(r.ctx, "INSERT INTO groups(code,name,color,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO NOTHING RETURNING id::text", row.Code, text(row.Profile, "name"), text(row.Profile, "color"), r.UserID).Scan(&created)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, response.Conflict("STALE_IMPORT", "group exists; preview again", nil)
-			}
-			if err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if row.ID != "" {
-			var version string
-			err = r.tx.QueryRow(r.ctx, "SELECT xmin::text FROM camp_people WHERE id=$1 AND purged_at IS NULL FOR UPDATE", row.ID).Scan(&version)
-			if errors.Is(err, pgx.ErrNoRows) || err == nil && version != row.Version {
-				return nil, response.Conflict("STALE_IMPORT", "roster changed; preview again", nil)
-			}
-			if err != nil {
-				return nil, err
-			}
-		}
-		if kind == "faculty_results" {
-			err = r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
-		} else if row.ID != "" {
-			// Blank optional cells preserve existing data. Explicit clearing belongs in profile edits.
-			for key, value := range row.Profile {
-				if value == "" {
-					delete(row.Profile, key)
-				}
-			}
-			err = r.exec(`UPDATE camp_people SET profile=profile||$2::jsonb, departments=$3::text[], group_id=coalesce(nullif($4,'')::uuid,group_id) WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
-		} else {
-			if row.Code == "" && opts.GenerateCodes {
-				row.Code, err = r.newCode(kind == "staff", reserved)
-				if err != nil {
-					return nil, err
-				}
-			}
-			err = r.exec(`INSERT INTO camp_people(kind,code,profile,departments,group_id) VALUES($1,nullif($2,''),$3::jsonb,$4::text[],nullif($5,'')::uuid)`, strings.TrimSuffix(kind, "s"), row.Code, row.Profile, row.Departments, row.Group)
-		}
-		if err != nil {
+		if err := r.commitImportRow(kind, row, opts.GenerateCodes, reserved); err != nil {
 			return nil, err
 		}
 	}
@@ -399,4 +307,45 @@ func commitImport(r *request) (any, error) {
 		return nil, err
 	}
 	return object{"imported": len(rows)}, nil
+}
+
+func (r *request) commitImportRow(kind string, row importRow, generateCodes bool, reserved []string) error {
+	if kind == "groups" {
+		var created string
+		err := r.tx.QueryRow(r.ctx, "INSERT INTO groups(code,name,color,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO NOTHING RETURNING id::text", row.Code, text(row.Profile, "name"), text(row.Profile, "color"), r.UserID).Scan(&created)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return response.Conflict("STALE_IMPORT", "group exists; preview again", nil)
+		}
+		return err
+	}
+	if row.ID != "" {
+		var version string
+		err := r.tx.QueryRow(r.ctx, "SELECT xmin::text FROM camp_people WHERE id=$1 AND purged_at IS NULL FOR UPDATE", row.ID).Scan(&version)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && version != row.Version {
+			return response.Conflict("STALE_IMPORT", "roster changed; preview again", nil)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if kind == "faculty_results" {
+		return r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
+	}
+	if row.ID != "" {
+		// Blank optional cells preserve existing data. Explicit clearing belongs in profile edits.
+		for key, value := range row.Profile {
+			if value == "" {
+				delete(row.Profile, key)
+			}
+		}
+		return r.exec(`UPDATE camp_people SET profile=profile||$2::jsonb, departments=$3::text[], group_id=coalesce(nullif($4,'')::uuid,group_id) WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
+	}
+	if row.Code == "" && generateCodes {
+		code, err := r.newCode(kind == "staff", reserved)
+		if err != nil {
+			return err
+		}
+		row.Code = code
+	}
+	return r.exec(`INSERT INTO camp_people(kind,code,profile,departments,group_id) VALUES($1,nullif($2,''),$3::jsonb,$4::text[],nullif($5,'')::uuid)`, strings.TrimSuffix(kind, "s"), row.Code, row.Profile, row.Departments, row.Group)
 }

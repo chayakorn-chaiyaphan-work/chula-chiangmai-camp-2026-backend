@@ -11,6 +11,11 @@ const groupJSON = `jsonb_build_object('id',g.id,'code',g.code,'name',g.name,'col
 
 func me(r *request) (any, error) {
 	return r.one(`SELECT jsonb_build_object('user',jsonb_build_object('id',u.id,'displayName',u.display_name,'pictureUrl',u.picture_url,'role',u.role),
+ 'pendingStaffCode',CASE WHEN p.id IS NULL AND u.role='participant' THEN (
+ SELECT cp.code FROM (SELECT target,category FROM camp_audit WHERE actor=u.id AND action='staff-link.request'
+ AND created_at>now()-interval '24 hours' ORDER BY created_at DESC LIMIT 1) a
+ JOIN camp_people cp ON cp.id::text=a.target AND cp.code=a.category
+ WHERE cp.kind='staff' AND cp.user_id IS NULL AND NOT cp.suspended AND cp.purged_at IS NULL) END,
  'linked',p.id IS NOT NULL OR u.role<>'participant','features',s.settings->'features','impersonating',CASE WHEN $2::uuid<>u.id THEN jsonb_build_object('userId',u.id,'displayName',u.display_name,'role',u.role) END,
  'participant',CASE WHEN p.kind='participant' THEN p.profile||jsonb_build_object('id',p.id,'info',p.profile,'camperCode',p.code,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END) END,
  'staff',CASE WHEN u.role<>'participant' THEN coalesce(p.profile,'{}')||jsonb_build_object('id',p.id,'profile',p.profile||jsonb_build_object('id',p.id,'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END),'presence',CASE WHEN p.id IS NOT NULL THEN `+presenceItem+` END,'staffCode',p.code,'departments',coalesce(p.departments,'{}'),'groupId',g.id,'lineLinkedAt',p.linked_at) END)
@@ -46,8 +51,11 @@ func link(r *request) (any, error) {
 	}
 	var taken bool
 	var info object
-	err = r.tx.QueryRow(r.ctx, `SELECT p.user_id IS NOT NULL,jsonb_build_object('firstName',profile->>'firstName','lastName',profile->>'lastName','nickname',profile->>'nickname','school',profile->>'school','groupName',g.name,'maskedCode','N**'||right(p.code,1))
- FROM camp_people p LEFT JOIN groups g ON g.id=p.group_id WHERE p.code=$1 AND p.kind='participant' AND NOT suspended AND purged_at IS NULL FOR UPDATE OF p`, code).Scan(&taken, &info)
+	err = r.tx.QueryRow(r.ctx, `SELECT p.user_id IS NOT NULL,CASE WHEN p.kind='staff' THEN
+ jsonb_build_object('nickname',profile->>'nickname','maskedCode','P**'||right(p.code,1))
+ ELSE jsonb_build_object('firstName',profile->>'firstName','lastName',profile->>'lastName','nickname',profile->>'nickname','school',profile->>'school','groupName',g.name,'maskedCode','N**'||right(p.code,1)) END
+ FROM camp_people p LEFT JOIN groups g ON g.id=p.group_id WHERE p.code=$1
+ AND ((p.kind='participant' AND left(p.code,1)='N') OR (p.kind='staff' AND left(p.code,1)='P')) AND NOT suspended AND purged_at IS NULL FOR UPDATE OF p`, code).Scan(&taken, &info)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -80,7 +88,15 @@ func link(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = r.exec("UPDATE camp_people SET user_id=$1,linked_at=now() WHERE code=$2 AND user_id IS NULL", r.UserID, code); err != nil {
+	// Public P numbers identify a roster entry but never authorize staff access.
+	if strings.HasPrefix(code, "P") {
+		if err = r.exec(`INSERT INTO camp_audit(actor,kind,action,target,category)
+    SELECT $1,'operator','staff-link.request',id::text,code FROM camp_people WHERE code=$2 AND kind='staff' AND user_id IS NULL`, r.UserID, code); err != nil {
+			return nil, err
+		}
+		return me(r)
+	}
+	if err = r.exec("UPDATE camp_people SET user_id=$1,linked_at=now() WHERE code=$2 AND kind='participant' AND user_id IS NULL", r.UserID, code); err != nil {
 		return nil, err
 	}
 	return me(r)

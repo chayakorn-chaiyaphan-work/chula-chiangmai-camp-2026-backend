@@ -36,3 +36,21 @@ SELECT pg_temp.camp_enroll('disable-admin', :'old_uid', :'old_subject');
 ~~~
 
 4. Verify the operator entry in camp_audit. A repeat assignment returns unchanged. Sign in again to obtain a fresh session. For staff revocation use Admin account unlink, then confirm the old session is rejected. Recheck authorized identity before linking a replacement. Close psql to remove the temporary function.
+
+## Staff requests from /link
+
+All active unlinked P codes can request verification. The most recent confirmed request for each account is visible for 24 hours. Requests do not reserve a roster or grant access. Use this query privately to locate the account and roster for the identity checks above. Confirm in person before enrollment. After enrollment the user can reload the app to renew the session.
+
+~~~sql
+WITH latest AS (
+ SELECT DISTINCT ON (actor) actor,target,category,created_at
+ FROM camp_audit WHERE action='staff-link.request' AND created_at>now()-interval '24 hours'
+ ORDER BY actor,created_at DESC
+)
+SELECT a.created_at,a.actor AS account_uuid,p.id AS roster_uuid,p.code,p.departments
+FROM latest a JOIN users u ON u.id=a.actor
+JOIN camp_people p ON p.id::text=a.target AND p.code=a.category
+WHERE p.kind='staff' AND NOT p.suspended AND p.purged_at IS NULL AND p.user_id IS NULL
+ AND u.is_active AND u.role='participant'
+ AND NOT EXISTS (SELECT FROM camp_people WHERE user_id=u.id);
+~~~

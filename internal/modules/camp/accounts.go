@@ -7,7 +7,8 @@ import (
 )
 
 const groupQuery = `SELECT jsonb_build_object('group',` + groupJSON + `,'rank',s.rank,'totalScore',s.total,
- 'mentor',(SELECT ` + directoryItem + ` FROM people_status p WHERE p.group_id=g.id AND p.kind='staff'),
+ 'mentor',(SELECT ` + directoryItem + ` FROM people_status p WHERE p.group_id=g.id AND p.kind='staff' AND NOT p.suspended ORDER BY p.code,p.id LIMIT 1),
+ 'mentors',coalesce((SELECT jsonb_agg(` + directoryItem + ` ORDER BY p.code,p.id) FROM people_status p WHERE p.group_id=g.id AND p.kind='staff' AND NOT p.suspended),'[]'),
  'participantCount',(SELECT count(*) FROM camp_people WHERE group_id=g.id AND kind='participant'),
  'inCampCount',(SELECT count(*) FROM people_status WHERE group_id=g.id AND kind='participant' AND presence='in_camp'))`
 const groupFrom = " FROM groups g JOIN camp_rank s ON s.id=g.id "

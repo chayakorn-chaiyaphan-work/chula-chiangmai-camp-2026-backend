@@ -97,13 +97,22 @@ func TestMentorPreview(t *testing.T) {
 	a := []string{"P001", "A", "B", "Mentor", "123", "Contact", "456", "", "none", "nuts", "", "", "G", "Science", "2", "GROUP"}
 	b := append([]string(nil), a...)
 	b[0] = "P002"
-	p := f.upload(f.admin, path, 200, a, b)
-	if p["toCreate"] != float64(1) || p["errors"].([]any)[0].(object)["field"] != "groupCode" {
+	c, d := append([]string(nil), a...), append([]string(nil), a...)
+	c[0], d[0] = "P003", "P004"
+	p := f.upload(f.admin, path, 200, a, b, c, d)
+	if p["toCreate"] != float64(3) || p["errors"].([]any)[0].(object)["field"] != "groupCode" {
 		t.Fatal(p)
 	}
 	f.call(f.admin, "POST", "/admin/imports/"+p["importId"].(string)+"/commit", "", 200)
 	a[9], a[12] = "", ""
-	p = f.upload(f.admin, path, 200, b, a)
+	if _, err := f.pool.Exec(t.Context(), "INSERT INTO camp_people(kind,code,profile,departments,group_id) VALUES('staff','P005','{}','{GROUP}',$1)", f.group); err == nil {
+		t.Fatal("fourth mentor accepted")
+	}
+	group := f.call(f.admin, "GET", "/admin/groups/"+f.group, "", 200).(object)
+	if len(group["mentors"].([]any)) != 3 {
+		t.Fatal("missing mentors")
+	}
+	p = f.upload(f.admin, path, 200, d, a)
 	if p["toUpdate"] != float64(1) || len(p["errors"].([]any)) != 1 {
 		t.Fatal(p)
 	}

@@ -4,7 +4,7 @@
 
 - [x] [Operator enrollment](operator.md) verifies the active account, LINE subject and staff roster. Test assignments and revocation on synthetic accounts.
 - [x] Test admin bootstrap, repeat assignment, recovery and disabling a previous admin in isolation.
-- [ ] Confirm mentor cardinality. Today one staff member per group is enforced. If multiple mentors are approved, update constraints, import checks, responses, emergency contact selection, UI and tests together.
+- [ ] Verify the ten groups after migration 18. Assign at most three GROUP staff per group. Check the mentors array and the legacy primary contact in the UI.
 - [x] Support the [18 roster departments](departments.md) plus legacy ORGANIZER. Reconcile actual staff counts before launch.
 - [ ] Run end-to-end journeys with both repositories. Check payloads and errors for login, group access, profile privacy, QR attendance, presence, evidence, review, scores, rankings, faculty reveal, announcements, audit, exports, view-as and closure.
 - [ ] Test real private S3 uploads, authenticated downloads, rejection outside the group, legacy database reads and failed-upload cleanup. Confirm object keys and NULL content in new rows. Plan legacy backfill if needed.

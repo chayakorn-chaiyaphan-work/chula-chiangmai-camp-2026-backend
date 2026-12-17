@@ -12,7 +12,8 @@ func myGroup(r *request) (any, error) {
 		return nil, response.Forbidden("participants only")
 	}
 	return r.one(`SELECT jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',CASE WHEN (cfg.settings->>'scoreboardVisible')::boolean THEN s.rank END,
- 'mentor',(SELECT jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id LIMIT 1),
+ 'mentor',(SELECT jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id ORDER BY m.code,m.id LIMIT 1),
+ 'mentors',coalesce((SELECT jsonb_agg(jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) ORDER BY m.code,m.id) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id),'[]'),
  'members',coalesce((SELECT jsonb_agg(`+friend+` ORDER BY p.id) `+peers+`),'[]'))
  FROM camp_people self JOIN groups g ON self.group_id=g.id JOIN camp_rank s ON s.id=g.id CROSS JOIN camp_settings cfg WHERE self.user_id=$1`, r.UserID)
 }

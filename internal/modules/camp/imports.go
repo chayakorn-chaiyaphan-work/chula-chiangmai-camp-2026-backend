@@ -234,7 +234,7 @@ func preview(r *request) (any, error) {
 	problems := []object{}
 	updates := 0
 	seen := map[string]bool{}
-	mentors := map[string]bool{}
+	mentors := map[string]int{}
 	for i, values := range rows[1:] {
 		item, bad := parseRow(kind, values)
 		if bad == "" && item.Group != "" {
@@ -277,20 +277,22 @@ func preview(r *request) (any, error) {
 				bad = "code"
 			}
 			if bad == "" && kind == "staff" {
-				var occupied, missingDepartment bool
+				var occupied int
+				var assigned, missingDepartment bool
 				err = r.tx.QueryRow(r.ctx, `SELECT
- EXISTS(SELECT FROM camp_people WHERE kind='staff' AND group_id=nullif($1,'')::uuid AND id::text<>$2),
+ (SELECT count(*) FROM camp_people WHERE kind='staff' AND group_id=nullif($1,'')::uuid),
+ EXISTS(SELECT FROM camp_people WHERE id::text=$2 AND group_id=nullif($1,'')::uuid),
  EXISTS(SELECT FROM camp_people WHERE id::text=$2 AND group_id IS NOT NULL AND NOT $3::boolean)`,
-					item.Group, item.ID, slices.Contains(item.Departments, "GROUP")).Scan(&occupied, &missingDepartment)
+					item.Group, item.ID, slices.Contains(item.Departments, "GROUP")).Scan(&occupied, &assigned, &missingDepartment)
 				if err != nil {
 					return nil, err
 				}
-				if occupied || mentors[item.Group] {
+				if !assigned && occupied+mentors[item.Group] >= 3 {
 					bad = "groupCode"
 				} else if missingDepartment {
 					bad = "departments"
-				} else if item.Group != "" {
-					mentors[item.Group] = true
+				} else if item.Group != "" && !assigned {
+					mentors[item.Group]++
 				}
 			}
 			if bad == "" {

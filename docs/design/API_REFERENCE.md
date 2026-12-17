@@ -2390,3 +2390,12 @@ enum: `participants`, `staff`, `faculty_results`
 | `features` | object |  |  |
 | `personalDataRetentionDays` | integer |  |  |
 | `closedAt` | string \| null (date-time) |  |  |
+
+### `GET /admin/link-requests`
+Admin only. Returns pending staff requests with roster, LINE display name and proposed role, oldest first.
+
+### `POST /admin/link-requests/{id}/approve`
+Admin only. Verify the requester in person before linking. Returns 204 and invalidates the old session, or 404 for stale requests.
+
+### `POST /admin/link-requests/{id}/reject`
+Admin only. Dismiss the current request without linking. Returns 204 or 404 if stale.

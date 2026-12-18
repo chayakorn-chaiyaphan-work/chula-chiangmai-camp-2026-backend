@@ -39,6 +39,7 @@ func (api *API) Register(user, admin fiber.Router) {
 	admin.Patch("/announcements/:id", api.handle(posts))
 	admin.Get("/activities", api.handle(schedule))
 	admin.Post("/activities", api.handle(editActivity))
+	admin.Post("/activities/import", api.handle(importMainAP))
 	admin.Patch("/activities/:id", api.handle(editActivity))
 	admin.Delete("/activities/:id", api.handle(editActivity))
 	admin.Get("/dashboard", api.handle(dashboard))

@@ -50,6 +50,7 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 		field := "images"
 		if strings.HasPrefix(path, "/admin/map") {
 			field = "image"
+			check(w.WriteField("metadata", `{"title":"Test"}`))
 		}
 		part, err := w.CreateFormFile(field, "test.png")
 		check(err)
@@ -77,8 +78,13 @@ func TestCampMap(t *testing.T) {
 	f.upload(f.admin, "/admin/map", 200)
 	f.upload(f.admin, "/admin/map", 200)
 	f.upload(f.admin, "/admin/map?category=activity", 200)
+	all := f.call(f.admin, "GET", "/map", "", 200).(object)["items"].([]any)
+	if len(all) != 3 {
+		t.Fatal(all)
+	}
+	f.call(f.participant, "GET", strings.TrimPrefix(all[2].(object)["imageUrl"].(string), "/api"), "", 404)
 	items := list()
-	if len(items) != 3 || items[2].(object)["category"] != "activity" {
+	if len(items) != 2 {
 		t.Fatal(items)
 	}
 	first := items[0].(object)
@@ -87,7 +93,7 @@ func TestCampMap(t *testing.T) {
 	f.call(f.admin, "DELETE", "/admin/map", "", 422)
 	f.call(f.admin, "DELETE", path, "", 204)
 	f.call(f.participant, "GET", strings.TrimPrefix(first["imageUrl"].(string), "/api"), "", 404)
-	if remaining := list(); len(remaining) != 2 || remaining[0].(object)["id"] != items[1].(object)["id"] {
+	if remaining := list(); len(remaining) != 1 || remaining[0].(object)["id"] != items[1].(object)["id"] {
 		t.Fatal(remaining)
 	}
 }

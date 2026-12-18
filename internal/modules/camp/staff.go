@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const mainQuery = `SELECT jsonb_build_object('id',a.id,'name',a.name,'campDay',coalesce(d.camp_day,1),'startsAt',a.starts_at,'endsAt',a.ends_at,'location',a.location,'responsibleDepartments',coalesce(d.departments,'{}'),'staffNotes',coalesce(d.notes,a.description),'status',a.status) FROM activities a LEFT JOIN schedule_details d ON a.id=d.activity_id `
+const mainQuery = `SELECT jsonb_build_object('id',a.id,'name',a.name,'campDay',coalesce(d.camp_day,1),'startsAt',a.starts_at,'endsAt',CASE WHEN d.open_end THEN NULL ELSE a.ends_at END,'targetEnd',d.target_end,'support',d.support,'location',a.location,'responsibleDepartments',coalesce(d.departments,'{}'),'staffNotes',coalesce(d.notes,a.description),'status',a.status) FROM activities a LEFT JOIN schedule_details d ON a.id=d.activity_id `
 
 func schedule(r *request) (any, error) {
 	if r.Role == "participant" {

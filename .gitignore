@@ -13,3 +13,6 @@ coverage.out
 .vscode/
 /rawfile/
 /scripts/
+/tools/meal_summary.py
+/tools/test_meal_summary.py
+/CUCM26-Rich-Menu-Brief.docx

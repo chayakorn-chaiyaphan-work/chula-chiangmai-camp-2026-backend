@@ -1,6 +1,38 @@
 {$SITE_ORIGIN} {
 	encode zstd gzip
 	header -Server
+	# Public onboarding for the Guest menu, before LIFF authentication.
+	handle /camp-guide {
+		header Content-Type "text/html; charset=utf-8"
+		header Cache-Control "no-store"
+		header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+		respond <<HTML
+		<!doctype html><html lang="th"><meta charset="utf-8">
+		<meta name="viewport" content="width=device-width,initial-scale=1">
+		<title>วิธีเข้าระบบค่าย · CUCM 26</title>
+		<style>
+		body { margin:0 auto; padding:6vh 6vw; max-width:36rem; background:#fefbe9; color:#343f29; font:1.05rem/1.7 Tahoma,sans-serif; }
+		h1 { font-size:1.8rem; margin:.4rem 0 1rem; }
+		b { color:#984261; }
+		ol { padding-left:1.6em; }
+		li { margin:.85em 0; }
+		a { color:#823653; }
+		.start { display:block; text-align:center; padding:.8em; border-radius:1em; background:#435032; color:white; text-decoration:none; font-weight:bold; }
+		</style>
+		<main><b>CUCM 26 · ค่ายจุฬาฯ–เชียงใหม่</b>
+		<h1>วิธีเข้าระบบค่าย</h1>
+		<ol>
+		<li>แตะ <strong>เข้าสู่ระบบ</strong> ในแชต LINE ของค่าย แล้วใช้บัญชี LINE ของตัวเอง</li>
+		<li>ครั้งแรกให้กรอกรหัสที่ได้รับจากทีมงาน น้องค่ายใช้ N ตามด้วยเลข 3 หลัก พี่สตาฟและแอดมินใช้ P ตามด้วยเลข 3 หลัก</li>
+		<li>กด <strong>ตรวจสอบรหัส</strong> ตรวจว่าชื่อเป็นของตัวเองก่อนยืนยัน หากชื่อไม่ตรง ให้ย้อนกลับไปแก้รหัส</li>
+		<li>พี่สตาฟที่เห็นหน้ารอยืนยัน ให้รอฝ่ายทะเบียนอนุมัติแล้วกดตรวจสอบสถานะ</li>
+		<li>กลับมาเปิดแชตค่ายอีกครั้งเพื่อดูเมนูตามหน้าที่ของตัวเอง</li>
+		</ol>
+		<a class="start" href="https://liff.line.me/2011679559-yz0kWeHY">เข้าสู่ระบบค่าย</a>
+		<p>ไม่มีรหัสหรือเข้าไม่ได้? <a href="https://www.instagram.com/chulachiangmai/">ติดต่อทีมงานทาง Instagram</a></p>
+		</main></html>
+		HTML
+	}
 	handle_path /api/* {
 		reverse_proxy backend:8080
 	}

@@ -1,0 +1,47 @@
+{
+  "guest": [
+    {"label":"เข้าสู่ระบบ","icon":"log-in","path":"/"},
+    {"label":"วิธีใช้งาน","icon":"book-open","path":"help"},
+    {"label":"ติดต่อทีมงาน","icon":"messages-square","path":"contact"}
+  ],
+  "participant": [
+    {"label":"หน้าหลัก","icon":"house","path":"/home"},
+    {"label":"กิจกรรมพิเศษ","icon":"sparkles","path":"/special"},
+    {"label":"อันดับคะแนน","icon":"trophy","path":"/scoreboard"},
+    {"label":"กลุ่มของฉัน","icon":"users-round","path":"/group"},
+    {"label":"แผนที่","icon":"map-pin","path":"/map"},
+    {"label":"ฉุกเฉิน","icon":"phone-call","path":"/emergency"}
+  ],
+  "staff": [
+    {"label":"หน้าหลัก","icon":"house","path":"/staff"},
+    {"label":"ตารางค่าย","icon":"calendar-days","path":"/staff/schedule"},
+    {"label":"รายชื่อทั้งค่าย","icon":"clipboard-list","path":"/staff/directory"},
+    {"label":"สถานะในค่าย","icon":"map-pin-check","path":"/staff/status"},
+    {"label":"แผนที่","icon":"map-pin","path":"/map"},
+    {"label":"ข้อมูลของฉัน","icon":"user-round","path":"/staff/me"}
+  ],
+  "mentor": [
+    {"label":"หน้าหลัก","icon":"house","path":"/staff"},
+    {"label":"ตารางค่าย","icon":"calendar-days","path":"/staff/schedule"},
+    {"label":"น้องในกลุ่ม","icon":"users-round","path":"/staff/my-group"},
+    {"label":"รายชื่อทั้งค่าย","icon":"clipboard-list","path":"/staff/directory"},
+    {"label":"แผนที่","icon":"map-pin","path":"/map"},
+    {"label":"ข้อมูลของฉัน","icon":"user-round","path":"/staff/me"}
+  ],
+  "activity": [
+    {"label":"หน้าหลัก","icon":"house","path":"/staff"},
+    {"label":"ตารางค่าย","icon":"calendar-days","path":"/staff/schedule"},
+    {"label":"จัดการกิจกรรม","icon":"sparkles","path":"/staff/special"},
+    {"label":"รายชื่อทั้งค่าย","icon":"clipboard-list","path":"/staff/directory"},
+    {"label":"ตรวจหลักฐาน","icon":"clipboard-check","path":"/staff/evidence"},
+    {"label":"แผนที่","icon":"map-pin","path":"/map"}
+  ],
+  "admin": [
+    {"label":"หน้าหลัก","icon":"house","path":"/admin"},
+    {"label":"เช็กชื่อ","icon":"circle-check","path":"/admin/checkin"},
+    {"label":"คนและกลุ่ม","icon":"users-round","path":"/admin/people"},
+    {"label":"ให้คะแนน","icon":"trophy","path":"/admin/scores/new"},
+    {"label":"ประกาศ","icon":"megaphone","path":"/admin/announcements"},
+    {"label":"จัดการระบบ","icon":"settings","path":"/admin/manage"}
+  ]
+}

@@ -10,11 +10,14 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
+	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/line"
 )
 
 var liffIDPattern = regexp.MustCompile(`^[0-9]+-[A-Za-z0-9_-]+$`)
 
 type Config struct {
+	RichMenus          *line.Menus
 	Port               string
 	DatabaseURL        string
 	LineChannelID      string
@@ -54,6 +57,27 @@ func Load() (*Config, error) {
 	}
 
 	var problems []string
+	switch mode := strings.TrimSpace(os.Getenv("LINE_RICH_MENU_MODE")); mode {
+	case "", "off":
+	case "admin", "all":
+		cfg.RichMenus = &line.Menus{
+			AdminOnly:   mode == "admin",
+			Guest:       strings.TrimSpace(os.Getenv("LINE_RICH_MENU_GUEST")),
+			Participant: strings.TrimSpace(os.Getenv("LINE_RICH_MENU_PARTICIPANT")),
+			Staff:       strings.TrimSpace(os.Getenv("LINE_RICH_MENU_STAFF")),
+			Mentor:      strings.TrimSpace(os.Getenv("LINE_RICH_MENU_MENTOR")),
+			Activity:    strings.TrimSpace(os.Getenv("LINE_RICH_MENU_ACTIVITY")),
+			Admin:       strings.TrimSpace(os.Getenv("LINE_RICH_MENU_ADMIN")),
+		}
+		if err := cfg.RichMenus.Validate(); err != nil {
+			problems = append(problems, err.Error())
+		}
+		if cfg.LineAccessToken == "" {
+			problems = append(problems, "LINE_CHANNEL_ACCESS_TOKEN required for rich menus")
+		}
+	default:
+		problems = append(problems, "LINE_RICH_MENU_MODE must be off, admin or all")
+	}
 	if len(missing) > 0 {
 		problems = append(problems, "missing required environment variables: "+strings.Join(missing, ", "))
 	}

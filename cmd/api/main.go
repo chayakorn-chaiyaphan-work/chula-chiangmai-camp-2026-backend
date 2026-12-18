@@ -44,6 +44,10 @@ func main() {
 
 	queries := store.New(pool)
 	lineClient := linemodule.NewClient(cfg.LineChannelID, cfg.LineAccessToken)
+	var menuSync *linemodule.MenuSync
+	if cfg.RichMenus != nil {
+		menuSync = &linemodule.MenuSync{Pool: pool, Client: lineClient, Menus: *cfg.RichMenus}
+	}
 	tokenManager := auth.NewTokenManager(cfg.JWTSecret, cfg.JWTDuration)
 	cookieManager := session.NewCookieManager(cfg.CookieSecure)
 
@@ -90,6 +94,9 @@ func main() {
 	app.Get("/favicon.ico", func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) })
 	if cfg.LineChannelSecret != "" {
 		webhookHandler := linemodule.NewWebhookHandler(cfg.LineChannelSecret, log)
+		if menuSync != nil {
+			webhookHandler.RefreshMenus = menuSync.Refresh
+		}
 		app.Post("/line/webhook", webhookHandler.Handle)
 	}
 	app.Post("/auth/line", trustedOrigin, authHandler.LineLogin)
@@ -109,6 +116,9 @@ func main() {
 	campAPI.Register(authenticated, adminRoutes)
 	queueCtx, stopQueue := context.WithCancel(context.Background())
 	defer stopQueue()
+	if menuSync != nil {
+		go menuSync.Run(queueCtx, func(err error) { log.Warn().Err(err).Msg("LINE rich menu sync failed") })
+	}
 	go campAPI.RunPreviewCleanup(queueCtx, func(err error) {
 		log.Warn().Err(err).Msg("expired preview cleanup failed")
 	})

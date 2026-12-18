@@ -2,6 +2,37 @@ package config
 
 import "testing"
 
+func TestMenuMode(t *testing.T) {
+	t.Setenv("PORT", "8080")
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@example.com/camp")
+	t.Setenv("LINE_CHANNEL_ID", "123456")
+	t.Setenv("LINE_CHANNEL_ACCESS_TOKEN", "token")
+	t.Setenv("JWT_SECRET", "12345678901234567890123456789012")
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
+	t.Setenv("LINE_RICH_MENU_MODE", "")
+	cfg, err := Load()
+	if err != nil || cfg.RichMenus != nil {
+		t.Fatalf("expected off by default: %v", err)
+	}
+	t.Setenv("LINE_RICH_MENU_MODE", "admin")
+	t.Setenv("LINE_RICH_MENU_ADMIN", "richmenu-0123456789abcdef0123456789abcdef")
+	cfg, err = Load()
+	if err != nil || cfg.RichMenus == nil || !cfg.RichMenus.AdminOnly {
+		t.Fatalf("expected admin pilot: %v", err)
+	}
+	t.Setenv("LINE_RICH_MENU_MODE", "all")
+	t.Setenv("LINE_RICH_MENU_GUEST", "")
+	if _, err = Load(); err == nil {
+		t.Fatal("incomplete rollout accepted")
+	}
+	t.Setenv("LINE_RICH_MENU_MODE", "admin")
+	t.Setenv("LINE_CHANNEL_ACCESS_TOKEN", "")
+	if _, err = Load(); err == nil {
+		t.Fatal("missing token accepted")
+	}
+}
+
 func TestLoadRequiresConfiguration(t *testing.T) {
 	keys := []string{
 		"PORT", "DATABASE_URL", "LINE_CHANNEL_ID", "LINE_CHANNEL_SECRET",

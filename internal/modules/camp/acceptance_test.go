@@ -61,16 +61,9 @@ func TestSwapAtFullCapacity(t *testing.T) {
 
 func TestDraftPublishWithoutDelivery(t *testing.T) {
 	f := setup(t)
-	f.api.LineDelivery = true
+
 	path := "/admin/announcements"
 	f.exec("UPDATE camp_people SET user_id=$1 WHERE code='N010'", f.participant)
-	f.call(f.participant, "POST", path+"/audience", `{"audience":"all"}`, 403)
-	for audience, want := range map[string]float64{"participants": 1, "staff": 0, "all": 1} {
-		got := f.call(f.admin, "POST", path+"/audience", `{"audience":"`+audience+`"}`, 200).(object)
-		if got["count"] != want || got["enabled"] != true {
-			t.Fatal(got)
-		}
-	}
 	d := f.call(f.admin, "POST", path, `{"title":"Draft","audience":"all","status":"draft","sendLine":false}`, 201).(object)
 	f.call(f.admin, "PATCH", path+"/"+d["id"].(string), `{"message":"Now live","status":"published","pinned":true,"sendLine":false}`, 200)
 	f.call(f.admin, "POST", path, `{"title":"New","message":"Later","audience":"all","sendLine":false}`, 201)

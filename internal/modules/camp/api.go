@@ -18,16 +18,16 @@ import (
 )
 
 type API struct {
-	LineDelivery bool
-	Evidence     EvidenceStore
-	Pool         *pgxpool.Pool
-	Tokens       *auth.TokenManager
-	Cookies      *session.CookieManager
+	Quota    func(context.Context) (any, error)
+	events   scoreEvents
+	Evidence EvidenceStore
+	Pool     *pgxpool.Pool
+	Tokens   *auth.TokenManager
+	Cookies  *session.CookieManager
 }
 type request struct {
-	lineDelivery bool
-	store        EvidenceStore
-	uploaded     []string
+	store    EvidenceStore
+	uploaded []string
 	fiber.Ctx
 	ctx context.Context
 	tx  pgx.Tx
@@ -48,7 +48,7 @@ func (api *API) handle(fn action) fiber.Handler {
 			return response.Internal(err)
 		}
 		defer tx.Rollback(ctx)
-		r := &request{lineDelivery: api.LineDelivery, Ctx: c, ctx: ctx, tx: tx, Principal: p, store: api.Evidence}
+		r := &request{Ctx: c, ctx: ctx, tx: tx, Principal: p, store: api.Evidence}
 		// Before COMMIT we know that a failed submission has no durable references.
 		// After sending COMMIT its outcome can be ambiguous. Never delete on timeout.
 		committing := false
@@ -87,7 +87,7 @@ func (api *API) handle(fn action) fiber.Handler {
 		}
 		if (c.Method() != "GET" || p.ActorID != p.UserID) && c.Route().Path != "/admin/preview-log/:event/:role" {
 			kind := "change"
-			if c.Method() == "GET" || c.Route().Path == "/admin/checkins/preview" || c.Route().Path == "/admin/announcements/audience" {
+			if c.Method() == "GET" || c.Route().Path == "/admin/checkins/preview" {
 				kind = "view"
 			}
 			if err = r.audit(kind, c.Route().Path, c.Params("id"), ""); err != nil {
@@ -97,6 +97,12 @@ func (api *API) handle(fn action) fiber.Handler {
 		committing = true
 		if err = tx.Commit(ctx); err != nil {
 			return apiError(err)
+		}
+		if c.Method() != "GET" {
+			switch c.Route().Path {
+			case "/admin/score-batches", "/admin/scores/:id/reverse", "/admin/groups/:id/score-adjustments", "/admin/submissions/:id/approve", "/admin/settings", "/admin/groups/:id", "/admin/groups":
+				api.events.notify()
+			}
 		}
 		if data == nil {
 			return nil

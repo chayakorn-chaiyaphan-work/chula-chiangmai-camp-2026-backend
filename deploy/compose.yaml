@@ -27,6 +27,15 @@ services:
       interval: 10s
       timeout: 4s
       retries: 8
+  monitor:
+    <<: *runtime
+    image: camp-backend:${RELEASE:?set RELEASE}
+    env_file: [backend.env]
+    command: ["monitor"]
+    environment:
+      SITE_ORIGIN: ${SITE_ORIGIN:?set SITE_ORIGIN}
+    read_only: true
+    profiles: ["monitoring"]
   migrate:
     image: camp-backend:${RELEASE:?set RELEASE}
     profiles: ["tools"]

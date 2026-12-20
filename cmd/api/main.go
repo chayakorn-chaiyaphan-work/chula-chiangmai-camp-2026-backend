@@ -27,6 +27,10 @@ import (
 const shutdownTimeout = 10 * time.Second
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "monitor" {
+		runMonitor()
+		return
+	}
 	bootLog := config.NewLogger("production")
 	if err := config.LoadDotEnv(); err != nil {
 		bootLog.Fatal().Err(err).Msg("environment file load failed")
@@ -80,6 +84,14 @@ func main() {
 	}))
 	trustedOrigin := appmiddleware.RequireTrustedOrigin(cfg.CORSAllowedOrigins)
 
+	app.Get("/ready", func(c fiber.Ctx) error {
+		ctx, cancel := context.WithTimeout(c.Context(), 3*time.Second)
+		defer cancel()
+		if pool.Ping(ctx) != nil {
+			return c.SendStatus(503)
+		}
+		return c.SendString("ready")
+	})
 	app.Get("/health", func(c fiber.Ctx) error {
 		return response.JSON(c, fiber.StatusOK, fiber.Map{"status": "ok"})
 	})
@@ -106,7 +118,7 @@ func main() {
 	authenticated.Post("/auth/logout", authHandler.Logout)
 
 	adminRoutes := authenticated.Group("/admin", appmiddleware.RequireAdmin)
-	campAPI := camp.API{LineDelivery: cfg.LineAccessToken != "", Pool: pool, Tokens: tokenManager, Cookies: cookieManager}
+	campAPI := camp.API{Quota: lineClient.Status, Pool: pool, Tokens: tokenManager, Cookies: cookieManager}
 	if bucket := os.Getenv("EVIDENCE_BUCKET"); bucket != "" {
 		campAPI.Evidence, err = camp.NewS3(context.Background(), bucket, os.Getenv("AWS_REGION"))
 		if err != nil {
@@ -122,12 +134,6 @@ func main() {
 	go campAPI.RunPreviewCleanup(queueCtx, func(err error) {
 		log.Warn().Err(err).Msg("expired preview cleanup failed")
 	})
-	if campAPI.LineDelivery {
-		go campAPI.RunQueue(queueCtx, lineClient, func(err error) {
-			log.Warn().Err(err).Msg("LINE delivery failed")
-		})
-	}
-
 	serverErr := make(chan error, 1)
 	go func() {
 		log.Info().Str("address", ":"+cfg.Port).Str("environment", cfg.AppEnv).Msg("HTTP server starting")

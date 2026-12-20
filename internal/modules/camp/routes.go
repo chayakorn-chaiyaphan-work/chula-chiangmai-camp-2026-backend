@@ -36,7 +36,13 @@ func (api *API) Register(user, admin fiber.Router) {
 	admin.Get("/staff/:id", api.handle(personDetail))
 	admin.Patch("/staff/:id", api.handle(editPerson))
 	admin.Get("/announcements", api.handle(posts))
-	admin.Post("/announcements/audience", api.handle(announcementAudience))
+	admin.Get("/line/status", api.handle(func(r *request) (any, error) {
+		if api.Quota == nil {
+			return object{"connected": false}, nil
+		}
+		return api.Quota(r.ctx)
+	}))
+	user.Get("/score-events", api.events.stream)
 	admin.Post("/announcements", api.handle(posts))
 	admin.Patch("/announcements/:id", api.handle(posts))
 	admin.Get("/activities", api.handle(schedule))

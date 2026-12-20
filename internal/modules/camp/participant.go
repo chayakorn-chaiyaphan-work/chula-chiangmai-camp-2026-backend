@@ -12,6 +12,7 @@ func myGroup(r *request) (any, error) {
 		return nil, response.Forbidden("participants only")
 	}
 	return r.one(`SELECT jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',CASE WHEN (cfg.settings->>'scoreboardVisible')::boolean THEN s.rank END,
+ 'emergencyPhones',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN array_remove(ARRAY[nullif(cfg.settings->>'emergencyPhone',''),nullif(cfg.settings->>'emergencyPhone2','')],NULL) END,
  'mentor',(SELECT jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id ORDER BY m.code,m.id LIMIT 1),
  'mentors',coalesce((SELECT jsonb_agg(jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) ORDER BY m.code,m.id) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id),'[]'),
  'participantCount',(SELECT count(*) FROM camp_people p WHERE p.group_id=g.id AND p.kind='participant' AND NOT p.suspended), 'members',coalesce((SELECT jsonb_agg(`+friend+` ORDER BY p.id) `+peers+`),'[]'))

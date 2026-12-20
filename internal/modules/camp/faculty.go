@@ -53,9 +53,10 @@ func editResult(r *request) (any, error) {
 func reveal(r *request) (any, error) {
 	var b struct{ RevealAt *time.Time }
 	if strings.HasSuffix(r.Route().Path, "/now") {
-		now := response.ServerTime(r)
-		b.RevealAt = &now
-	} else if err := response.DecodeJSON(r, &b); err != nil {
+		// Use the same clock as the visibility checks in myResults and facultyList.
+		return r.one("UPDATE camp_settings SET reveal_at=now() RETURNING jsonb_build_object('revealAt',reveal_at)")
+	}
+	if err := response.DecodeJSON(r, &b); err != nil {
 		return nil, err
 	}
 	return r.one("UPDATE camp_settings SET reveal_at=$1 RETURNING jsonb_build_object('revealAt',reveal_at)", b.RevealAt)

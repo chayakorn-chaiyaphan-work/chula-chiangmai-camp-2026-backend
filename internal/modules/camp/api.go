@@ -90,7 +90,16 @@ func (api *API) handle(fn action) fiber.Handler {
 			if c.Method() == "GET" || c.Route().Path == "/admin/checkins/preview" {
 				kind = "view"
 			}
-			if err = r.audit(kind, c.Route().Path, c.Params("id"), ""); err != nil {
+			target := c.Params("id", c.Params("participantId"))
+			if target == "" {
+				if result, ok := data.(object); ok {
+					target = text(result, "id")
+				}
+			}
+			if target == "" && (c.Route().Path == "/link/confirm" || c.Route().Path == "/link/preview") {
+				target = r.UserID.String()
+			}
+			if err = r.audit(kind, c.Route().Path, target, ""); err != nil {
 				return response.Internal(err)
 			}
 		}
@@ -103,7 +112,10 @@ func (api *API) handle(fn action) fiber.Handler {
 				api.events.settingsRevision.Add(1)
 			}
 			switch c.Route().Path {
-			case "/admin/faculty-results/:participantId", "/admin/faculty-reveal", "/admin/faculty-reveal/now", "/admin/imports/:id/commit",
+			case "/admin/activities", "/admin/activities/:id", "/admin/activities/import",
+				"/staff/special-activities", "/staff/special-activities/:id", "/staff/special-activities/:id/open", "/staff/special-activities/:id/close",
+				"/admin/special-activities/:id", "/admin/special-activities/:id/extend", "/admin/announcements", "/admin/announcements/:id",
+				"/admin/faculty-results/:participantId", "/admin/faculty-reveal", "/admin/faculty-reveal/now", "/admin/imports/:id/commit",
 				"/admin/score-batches", "/admin/scores/:id/reverse", "/admin/groups/:id/score-adjustments", "/admin/submissions/:id/approve", "/admin/settings", "/admin/groups/:id", "/admin/groups":
 				api.events.notify()
 			}

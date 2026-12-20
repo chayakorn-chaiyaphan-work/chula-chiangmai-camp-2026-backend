@@ -24,7 +24,7 @@ func settings(r *request) (any, error) {
 		}
 		for k, v := range fields {
 			switch k {
-			case "campName", "emergencyPhone":
+			case "campName", "emergencyPhone", "emergencyPhone2":
 				if _, ok := v.(string); !ok {
 					return nil, invalid(k)
 				}

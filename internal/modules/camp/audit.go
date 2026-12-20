@@ -28,7 +28,7 @@ func reports(r *request) (any, error) {
 	kind := r.Params("type")
 	queries := map[string]string{
 		"medical":  `SELECT jsonb_build_object('name',full_name,'group',group_name,'medicalConditions',profile->>'medicalConditions','drugAllergies',profile->>'drugAllergies','foodAllergies',profile->>'foodAllergies') FROM people_status WHERE NOT suspended`,
-		"meals":    `SELECT jsonb_build_object('dietType',coalesce(profile->>'dietType','none'),'type',kind,'count',count(*)) FROM camp_people WHERE NOT suspended GROUP BY kind,profile->>'dietType'`,
+		"meals":    `SELECT jsonb_build_object('dietType',coalesce(profile->>'dietType','none'),'type',kind,'count',count(*)) FROM people_status WHERE NOT suspended AND presence='in_camp' GROUP BY kind,profile->>'dietType'`,
 		"scores":   `SELECT jsonb_build_object('group',g.name,'rank',s.rank,'totalScore',s.total) FROM camp_rank s JOIN groups g ON s.id=g.id ORDER BY s.rank,` + groupOrder,
 		"roster":   `SELECT jsonb_build_object('name',full_name,'nickname',profile->>'nickname','type',kind,'code',code,'group',group_name,'phone',profile->>'phone') FROM people_status WHERE NOT suspended`,
 		"checkins": `SELECT jsonb_build_object('name',p.full_name,'type',p.kind,'group',p.group_name,'status',p.presence,'round',d.label,'checkedInAt',c.created_at) FROM people_status p LEFT JOIN rounds d ON true LEFT JOIN checkins c ON c.person=p.id AND c.round_id=d.id AND c.cancelled_at IS NULL WHERE NOT p.suspended`,
@@ -41,13 +41,14 @@ func reports(r *request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = r.audit("export", "report", kind, "export"); err != nil {
-		return nil, err
-	}
+	r.Set("Cache-Control", "private, no-store")
 	switch r.Query("format", "json") {
 	case "json":
-		return items, nil
+		return items, r.audit("export", "report", kind, "json")
 	case "xlsx":
+		if err = r.audit("export", "report", kind, "export"); err != nil {
+			return nil, err
+		}
 		headers := []string{}
 		if len(items) > 0 {
 			for field := range items[0] {
@@ -67,4 +68,18 @@ func reports(r *request) (any, error) {
 	default:
 		return nil, invalid("format")
 	}
+}
+
+func previewLog(r *request) (any, error) {
+	switch r.Params("event") {
+	case "enter", "exit":
+	default:
+		return nil, invalid("event")
+	}
+	switch r.Params("role") {
+	case "participant", "mentor", "activity", "staff":
+	default:
+		return nil, invalid("role")
+	}
+	return r.noContent(r.audit("view", "preview/"+r.Params("event"), r.Params("role"), "preview"))
 }

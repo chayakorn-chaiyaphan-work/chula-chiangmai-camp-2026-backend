@@ -23,6 +23,13 @@ func TestScoreBatchOrderAndRollback(t *testing.T) {
 	f := setup(t)
 	const path = "/admin/score-batches"
 	body := fmt.Sprintf(`{"entries":[{"groupId":"%s","points":7},{"groupId":"%s","points":-2}]}`, f.group, f.group)
+	f.call(f.admin, "POST", path, body, 422)
+	var activity string
+	if err := f.pool.QueryRow(t.Context(), "INSERT INTO activities(name,starts_at,ends_at,created_by,status) VALUES('Test',now(),now()+interval '1 hour',$1,'published') RETURNING id::text", f.admin).Scan(&activity); err != nil {
+		t.Fatal(err)
+	}
+	withActivity := func(data string) string { return `{"activityId":"` + activity + `",` + data[1:] }
+	body = withActivity(body)
 	scores := f.call(f.admin, "POST", path, body, 201).([]any)
 	if len(scores) != 2 {
 		t.Fatal(scores)
@@ -32,7 +39,7 @@ func TestScoreBatchOrderAndRollback(t *testing.T) {
 		t.Fatal(scores)
 	}
 	invalid := fmt.Sprintf(`{"entries":[{"groupId":"%s","points":1},{"groupId":"%s","points":0}]}`, f.group, f.group)
-	f.call(f.admin, "POST", path, invalid, 422)
+	f.call(f.admin, "POST", path, withActivity(invalid), 422)
 	var total int
 	if err := f.pool.QueryRow(t.Context(), "SELECT sum(points) FROM score_events WHERE group_id=$1", f.group).Scan(&total); err != nil || total != 5 {
 		t.Fatal(total, err)

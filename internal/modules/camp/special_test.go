@@ -39,7 +39,12 @@ func TestSpecial(t *testing.T) {
 	f.call(f.participant, "GET", "/special-activities/"+id, "", 200)
 	f.upload(f.participant, "/special-activities/"+id+"/submissions", 201)
 	sub := f.call(f.admin, "GET", "/admin/submissions", "", 200).([]any)[0].(object)
+	f.call(f.admin, "POST", "/staff/special-activities/"+id+"/close", "", 200)
+	f.call(f.admin, "POST", "/staff/special-activities/"+id+"/open", "", 200)
 	path := "/admin/submissions/" + sub["id"].(string) + "/approve"
+	f.exec(`UPDATE camp_settings SET settings=settings||'{"scoresLocked":true}'`)
+	f.call(f.admin, "POST", path, "", 423)
+	f.exec(`UPDATE camp_settings SET settings=settings||'{"scoresLocked":false}'`)
 	f.call(f.admin, "POST", path, "", 200)
 	f.call(f.admin, "POST", path, "", 409)
 }

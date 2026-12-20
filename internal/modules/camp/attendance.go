@@ -92,7 +92,7 @@ func checkin(r *request) (any, error) {
 	if r.Method() == "DELETE" {
 		return r.noContent(r.exec("UPDATE checkins SET cancelled_at=now(),cancelled_by=$2 WHERE id=$1 AND cancelled_at IS NULL", r.id(), r.UserID))
 	}
-	var b struct{ Code, ParticipantID, StaffID, RoundID string }
+	var b struct{ Code, ParticipantID, StaffID, RoundID, ExpectedPersonID string }
 	if err := response.DecodeJSON(r, &b); err != nil {
 		return nil, err
 	}
@@ -115,6 +115,9 @@ func checkin(r *request) (any, error) {
 		return nil, err
 	}
 	var id string
+	if b.ExpectedPersonID != "" && b.ExpectedPersonID != person {
+		return nil, response.Conflict("PERSON_CHANGED", "check the code again", nil)
+	}
 	err := r.tx.QueryRow(r.ctx, "INSERT INTO checkins(round_id,person,actor) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id::text", b.RoundID, person, r.UserID).Scan(&id)
 	if err == pgx.ErrNoRows {
 		info, e := r.one("SELECT jsonb_build_object('createdAt',created_at) FROM checkins WHERE round_id=$1 AND person=$2 AND cancelled_at IS NULL", b.RoundID, person)
@@ -130,4 +133,12 @@ func checkin(r *request) (any, error) {
 		return nil, err
 	}
 	return r.created(r.one("SELECT jsonb_build_object('id',ch.id,'roundId',ch.round_id,'subject',"+personRef+",'createdAt',ch.created_at) FROM checkins ch JOIN people_status p ON p.id=ch.person WHERE ch.id=$1", id))
+}
+
+func checkinPreview(r *request) (any, error) {
+	var body struct{ Code string }
+	if response.DecodeJSON(r, &body) != nil || strings.TrimSpace(body.Code) == "" {
+		return nil, invalid("code")
+	}
+	return r.one("SELECT "+personRef+" FROM people_status p WHERE NOT p.suspended AND p.code=$1", strings.ToUpper(strings.TrimSpace(body.Code)))
 }

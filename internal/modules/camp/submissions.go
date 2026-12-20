@@ -48,7 +48,7 @@ func submit(r *request) (any, error) {
 	}
 	answer := strings.TrimSpace(r.FormValue("text"))
 	images := form.File["images"]
-	if len(images) > 4 || len([]rune(answer)) > 2000 || answer == "" && len(images) == 0 || answer != "" && !slices.Contains(activity.Evidence, "TEXT") || len(images) > 0 && !slices.Contains(activity.Evidence, "IMAGE") {
+	if (len(images) == 0 && slices.Contains(activity.Evidence, "IMAGE")) || len(images) > 4 || len([]rune(answer)) > 2000 || answer == "" && len(images) == 0 || answer != "" && !slices.Contains(activity.Evidence, "TEXT") || len(images) > 0 && !slices.Contains(activity.Evidence, "IMAGE") {
 		return nil, invalid("evidence")
 	}
 	var id string

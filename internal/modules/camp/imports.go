@@ -93,6 +93,7 @@ func workbook(r *request, name string, headers []string, rows [][]any) (any, err
 	if err != nil {
 		return nil, err
 	}
+	r.Set("Cache-Control", "private, no-store")
 	r.Attachment(name + ".xlsx")
 	r.Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	return nil, r.Send(data.Bytes())
@@ -182,8 +183,18 @@ func parseRow(kind string, values []string) (importRow, string) {
 					return item, key
 				}
 			}
+			if key == "phone" || key == "emergencyContactPhone" {
+				phone, ok := normalizePhone(value)
+				if !ok {
+					return item, key
+				}
+				value = phone
+			}
 			item.Profile[key] = value
 		}
+	}
+	if kind == "faculty_results" && !hasFaculty(item.Profile) {
+		return item, "faculty1"
 	}
 	if kind == "staff" && item.Group != "" && !slices.Contains(item.Departments, "GROUP") {
 		return item, "groupCode"

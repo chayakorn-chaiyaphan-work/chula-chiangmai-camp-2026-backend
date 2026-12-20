@@ -68,10 +68,10 @@ func changeSpecial(r *request) (any, error) {
 	}
 	id := r.id()
 	var input activityInput
-	var opened bool
+	var opened, active bool
 	var owner uuid.UUID
 	if id != "" {
-		err := r.tx.QueryRow(r.ctx, `SELECT owner_id,opened_at IS NOT NULL,content FROM special_activities WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&owner, &opened, &input)
+		err := r.tx.QueryRow(r.ctx, `SELECT owner_id,opened_at IS NOT NULL,coalesce(closes_at>now(),false),content FROM special_activities WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&owner, &opened, &active, &input)
 		if err != nil {
 			return nil, err
 		}
@@ -84,7 +84,7 @@ func changeSpecial(r *request) (any, error) {
 	case r.Method() == "DELETE":
 		return r.noContent(r.exec("UPDATE special_activities SET deleted_at=now() WHERE id=$1", id))
 	case strings.HasSuffix(r.Route().Path, "/open"):
-		if opened {
+		if active {
 			return nil, response.Conflict("ACTIVITY_NOT_OPEN", "already opened", nil)
 		}
 		err = r.exec(`UPDATE special_activities SET opened_at=now(),closes_at=now()+make_interval(mins=>$2) WHERE id=$1`, id, input.Duration)

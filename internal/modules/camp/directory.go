@@ -64,6 +64,7 @@ func filterDirectory(rows []object, filters []string, attentionOnly, includeMeal
 		delete(row, "_inCamp")
 		result.Items = append(result.Items, row)
 		if includeMeals && inCamp {
+			result.countMeal("all", row["type"] == "staff")
 			result.addMeal(tags, row["type"] == "staff")
 		}
 	}

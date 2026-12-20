@@ -11,6 +11,9 @@ func TestAccount(t *testing.T) {
 	id := obj["id"].(string)
 	path := "/admin/staff/" + id
 	f.call(f.admin, "PATCH", path, `{"nickname":"Mentor A","academicYear":2,"faculty":"Science"}`, 200)
+	f.call(f.admin, "PATCH", path, `{"phone":"abc"}`, 422)
+	f.call(f.admin, "PATCH", path, `{"emergencyContactPhone":"123"}`, 422)
+	f.call(f.admin, "PATCH", path, `{"phone":"","emergencyContactPhone":"+66 81 234 5678"}`, 200)
 	f.call(f.admin, "PATCH", path, `{"dietType":"unknown"}`, 422)
 	f.call(f.admin, "PATCH", path, `{"departments":["ACTIVITY"]}`, 422)
 	if got := f.call(f.admin, "GET", path, "", 200).(object); got["nickname"] != "Mentor A" || got["academicYear"] != float64(2) {

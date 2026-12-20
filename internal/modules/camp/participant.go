@@ -14,7 +14,7 @@ func myGroup(r *request) (any, error) {
 	return r.one(`SELECT jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',CASE WHEN (cfg.settings->>'scoreboardVisible')::boolean THEN s.rank END,
  'mentor',(SELECT jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id ORDER BY m.code,m.id LIMIT 1),
  'mentors',coalesce((SELECT jsonb_agg(jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) ORDER BY m.code,m.id) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id),'[]'),
- 'members',coalesce((SELECT jsonb_agg(`+friend+` ORDER BY p.id) `+peers+`),'[]'))
+ 'participantCount',(SELECT count(*) FROM camp_people p WHERE p.group_id=g.id AND p.kind='participant' AND NOT p.suspended), 'members',coalesce((SELECT jsonb_agg(`+friend+` ORDER BY p.id) `+peers+`),'[]'))
  FROM camp_people self JOIN groups g ON self.group_id=g.id JOIN camp_rank s ON s.id=g.id CROSS JOIN camp_settings cfg WHERE self.user_id=$1`, r.UserID)
 }
 func member(r *request) (any, error) {
@@ -34,5 +34,5 @@ const audience = `(CASE a.content->>'audience' WHEN 'all' THEN true WHEN 'partic
 
 func announcements(r *request) (any, error) {
 	return r.list("SELECT "+postFields+` FROM camp_posts a JOIN users author ON author.id=a.author LEFT JOIN camp_people p ON p.user_id=$1
- WHERE a.published_at IS NOT NULL AND `+audience+` ORDER BY (a.content->>'pinned')::boolean DESC,a.published_at DESC`, r.UserID)
+ WHERE a.published_at IS NOT NULL AND `+audience+` ORDER BY coalesce((a.content->>'pinned')::boolean,false) DESC,a.published_at DESC`, r.UserID)
 }

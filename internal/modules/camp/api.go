@@ -85,9 +85,9 @@ func (api *API) handle(fn action) fiber.Handler {
 		if err != nil {
 			return apiError(err)
 		}
-		if c.Method() != "GET" || p.ActorID != p.UserID {
+		if (c.Method() != "GET" || p.ActorID != p.UserID) && c.Route().Path != "/admin/preview-log/:event/:role" {
 			kind := "change"
-			if c.Method() == "GET" {
+			if c.Method() == "GET" || c.Route().Path == "/admin/checkins/preview" || c.Route().Path == "/admin/announcements/audience" {
 				kind = "view"
 			}
 			if err = r.audit(kind, c.Route().Path, c.Params("id"), ""); err != nil {

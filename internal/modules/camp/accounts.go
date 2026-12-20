@@ -23,8 +23,8 @@ func groups(r *request) (any, error) {
 		return r.one(groupQuery+"||jsonb_build_object('members',coalesce((SELECT jsonb_agg("+directoryItem+") FROM people_status p WHERE p.group_id=g.id AND p.kind='participant'),'[]'))"+groupFrom+" WHERE g.id=$1", r.id())
 	}
 	var b struct {
-		Name, Code, UserID, GroupID string
-		Color                       *string
+		Name, Code, UserID, GroupID, ReplaceID string
+		Color                                  *string
 	}
 	if err := response.DecodeJSON(r, &b); err != nil {
 		return nil, err
@@ -41,6 +41,9 @@ func groups(r *request) (any, error) {
 	case "PATCH":
 		return object{}, r.exec("UPDATE groups SET name=coalesce(nullif($1,''),name),color=coalesce($2,color) WHERE id=$3", b.Name, b.Color, r.id())
 	default:
+		if b.ReplaceID != "" {
+			return object{}, replaceMentor(r, b.ReplaceID, b.UserID)
+		}
 		return object{}, r.exec(`UPDATE camp_people SET group_id=$1 WHERE coalesce(user_id,id)=$2 AND kind='staff' AND 'GROUP'=ANY(departments) AND NOT suspended`, r.id(), b.UserID)
 	}
 }
@@ -92,6 +95,14 @@ func editPerson(r *request) (any, error) {
 		if !slices.Contains(allowed, key) || key == "code" || key == "groupCode" || key == "departments" {
 			return nil, invalid(key)
 		}
+		if key == "phone" || key == "emergencyContactPhone" {
+			raw, ok := val.(string)
+			phone, valid := normalizePhone(raw)
+			if !ok || !valid {
+				return nil, invalid(key)
+			}
+			fields[key] = phone
+		}
 		if key == "dietType" && val != "none" && val != "halal" && val != "vegetarian" && val != "jay" {
 			return nil, invalid(key)
 		}
@@ -132,6 +143,16 @@ func accounts(r *request) (any, error) {
 	if err := response.DecodeJSON(r, &b); err != nil {
 		return nil, err
 	}
+	for _, item := range []struct {
+		key   string
+		field *string
+	}{{"phone", &b.Phone}, {"emergencyContactPhone", &b.Emergency}} {
+		n, valid := normalizePhone(*item.field)
+		if !valid {
+			return nil, invalid(item.key)
+		}
+		*item.field = n
+	}
 	if b.Year != nil && !validAcademicYear(b.Year) {
 		return nil, invalid("academicYear")
 	}
@@ -168,4 +189,30 @@ func accounts(r *request) (any, error) {
 		err = r.exec("UPDATE users SET role=coalesce(nullif($1,''),role),session_version=session_version+1 WHERE id=$2", b.Role, *linked)
 	}
 	return object{}, err
+}
+
+func replaceMentor(r *request, outgoing, incoming string) error {
+	if err := r.lock("mentor-swap"); err != nil {
+		return err
+	}
+	var incomingID string
+	var source *string
+	err := r.tx.QueryRow(r.ctx, `SELECT id::text,group_id::text FROM camp_people WHERE coalesce(user_id,id)=$1 AND kind='staff' AND 'GROUP'=ANY(departments) AND NOT suspended FOR UPDATE`, incoming).Scan(&incomingID, &source)
+	if err != nil {
+		return err
+	}
+	if source != nil && *source == r.id() {
+		return invalid("userId")
+	}
+	// Release each slot before assigning the other mentor. The request transaction covers both groups.
+	if err = r.exec("UPDATE camp_people SET group_id=NULL WHERE id=$1 AND group_id=$2 AND kind='staff' AND 'GROUP'=ANY(departments)", outgoing, r.id()); err != nil {
+		return err
+	}
+	if err = r.exec("UPDATE camp_people SET group_id=$1 WHERE id=$2", r.id(), incomingID); err != nil {
+		return err
+	}
+	if source != nil {
+		return r.exec("UPDATE camp_people SET group_id=$1 WHERE id=$2", *source, outgoing)
+	}
+	return nil
 }

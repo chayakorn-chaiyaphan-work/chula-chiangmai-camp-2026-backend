@@ -32,7 +32,7 @@ func (f *fixture) upload(user, path string, status int, staff ...[]string) objec
 		book := excelize.NewFile()
 		defer book.Close()
 		headers := columns(kind)
-		row := []string{"N100", "A", "B", "Test", "123", "Contact", "456", "", "none", "", "", "", "G", "School", "Grade"}
+		row := []string{"N100", "A", "B", "Test", "0812345678", "Contact", "021234567", "", "none", "", "", "", "G", "School", "Grade"}
 		check(book.SetSheetRow("Sheet1", "A1", &headers))
 		if len(staff) > 0 {
 			for i, person := range staff {
@@ -100,7 +100,7 @@ func TestCampMap(t *testing.T) {
 func TestMentorPreview(t *testing.T) {
 	f := setup(t)
 	const path = "/admin/imports/preview"
-	a := []string{"P001", "A", "B", "Mentor", "123", "Contact", "456", "", "none", "nuts", "", "", "G", "Science", "2", "GROUP"}
+	a := []string{"P001", "A", "B", "Mentor", "0812345678", "Contact", "021234567", "", "none", "nuts", "", "", "G", "Science", "2", "GROUP"}
 	b := append([]string(nil), a...)
 	b[0] = "P002"
 	c, d := append([]string(nil), a...), append([]string(nil), a...)

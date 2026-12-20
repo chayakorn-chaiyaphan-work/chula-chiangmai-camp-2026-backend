@@ -52,6 +52,16 @@ func batch(r *request) (any, error) {
 	if strings.TrimSpace(body.Reason) == "" {
 		body.Reason = "Group score"
 	}
+	if body.ActivityID == nil {
+		return nil, invalid("activityId")
+	}
+	var exists bool
+	if err := r.tx.QueryRow(r.ctx, "SELECT EXISTS(SELECT 1 FROM activities WHERE id=$1 AND status<>'cancelled')", body.ActivityID).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, invalid("activityId")
+	}
 	batchID := uuid.New()
 	ids := make([]string, len(body.Entries))
 	groups := make([]string, len(body.Entries))

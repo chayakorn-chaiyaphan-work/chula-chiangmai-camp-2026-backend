@@ -23,9 +23,19 @@ type announcement struct {
 
 const postQuery = "SELECT " + postFields + " FROM camp_posts a JOIN users author ON author.id=a.author "
 
+const lineRecipients = " FROM camp_people p JOIN users u ON u.id=p.user_id WHERE u.is_active AND NOT p.suspended AND " + audience
+
+func announcementAudience(r *request) (any, error) {
+	var b announcement
+	if err := response.DecodeJSON(r, &b); err != nil {
+		return nil, err
+	}
+	return r.one("SELECT jsonb_build_object('enabled',$2::boolean,'count',(SELECT count(*)"+lineRecipients+")) FROM (SELECT $1::jsonb AS content) a", b, r.lineDelivery)
+}
+
 func posts(r *request) (any, error) {
 	if r.Method() == "GET" {
-		return r.list(postQuery+`WHERE ($1::text='' OR a.content->>'status'=$1) AND ($2::text='' OR a.content->>'pinned'=$2) ORDER BY a.created_at DESC`, r.Query("status"), r.Query("pinned"))
+		return r.list(postQuery+`WHERE ($1::text='' OR a.content->>'status'=$1) AND ($2::text='' OR a.content->>'pinned'=$2) ORDER BY coalesce((a.content->>'pinned')::boolean,false) DESC,a.created_at DESC`, r.Query("status"), r.Query("pinned"))
 	}
 	b := announcement{Status: "published", SendLine: r.lineDelivery}
 	id := r.id()
@@ -38,11 +48,11 @@ func posts(r *request) (any, error) {
 	if err := response.DecodeJSON(r, &b); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(b.Title) == "" || strings.TrimSpace(b.Message) == "" || !slices.Contains([]string{"published", "draft"}, b.Status) || !slices.Contains([]string{"staff", "all", "participants", "groups", "departments"}, b.Audience) || b.Audience == "groups" && len(b.Groups) == 0 || b.Audience == "departments" && len(b.Departments) == 0 {
+	if strings.TrimSpace(b.Title) == "" || (b.Status == "published" && strings.TrimSpace(b.Message) == "") || !slices.Contains([]string{"published", "draft"}, b.Status) || !slices.Contains([]string{"staff", "all", "participants", "groups", "departments"}, b.Audience) || b.Audience == "groups" && len(b.Groups) == 0 || b.Audience == "departments" && len(b.Departments) == 0 {
 		return nil, invalid("announcement")
 	}
 	// Older clients request LINE by default. Preserve web publication without a sender.
-	if !r.lineDelivery {
+	if b.Status == "draft" || !r.lineDelivery {
 		b.SendLine = false
 	}
 	published := b.Status == "published"
@@ -59,7 +69,7 @@ func posts(r *request) (any, error) {
 	}
 	if published && b.SendLine && !sent {
 		err := r.exec(`WITH queued AS (INSERT INTO line_outbox(post,message,recipients)
- SELECT a.id,$2,ARRAY(SELECT u.line_user_id FROM camp_people p JOIN users u ON u.id=p.user_id WHERE u.is_active AND NOT p.suspended AND `+audience+` ORDER BY u.id)
+ SELECT a.id,$2,ARRAY(SELECT u.line_user_id`+lineRecipients+` ORDER BY u.id)
  FROM camp_posts a WHERE a.id=$1
  ON CONFLICT(post) DO UPDATE SET recipients=excluded.recipients,message=excluded.message
  WHERE line_outbox.attempts=0

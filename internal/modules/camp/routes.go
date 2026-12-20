@@ -69,6 +69,7 @@ func (api *API) Register(user, admin fiber.Router) {
 	admin.Get("/presence/:type/:id/history", api.handle(history))
 	admin.Get("/checkin-rounds", api.handle(rounds))
 	admin.Post("/checkin-rounds", api.handle(rounds))
+	admin.Post("/checkin-rounds/:id/close", api.handle(closeRound))
 	admin.Get("/checkin-rounds/current", api.handle(rounds))
 	admin.Get("/checkin-rounds/:id/missing", api.handle(missing))
 	admin.Post("/checkins/preview", api.handle(checkinPreview))

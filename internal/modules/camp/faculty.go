@@ -6,20 +6,22 @@ import (
 	"time"
 )
 
+const facultyJoin = `LEFT JOIN faculty_results f ON p.id=f.person_id AND concat(f.results->>'faculty1',f.results->>'faculty2',f.results->>'faculty3') ~ '[^[:space:]]'`
+
 func myResults(r *request) (any, error) {
 	if r.Role == "staff" {
 		return nil, response.Forbidden("participants only")
 	}
 	return r.one(`SELECT CASE WHEN s.reveal_at IS NULL OR s.reveal_at>now() THEN jsonb_build_object('status','pending','revealAt',s.reveal_at)
  ELSE jsonb_build_object('status','revealed','revealedAt',s.reveal_at,'results',f.results) END
- FROM camp_people p CROSS JOIN camp_settings s LEFT JOIN faculty_results f ON p.id=f.person_id AND btrim(concat(f.results->>'faculty1',f.results->>'faculty2',f.results->>'faculty3'))<>'' WHERE p.user_id=$1 AND p.kind='participant'`, r.UserID)
+ FROM camp_people p CROSS JOIN camp_settings s `+facultyJoin+` WHERE p.user_id=$1 AND p.kind='participant'`, r.UserID)
 }
 func facultyList(r *request) (any, error) {
 	return r.one(`SELECT jsonb_build_object('reveal',(SELECT jsonb_build_object('revealAt',reveal_at,'revealed',coalesce(now()>=reveal_at,false)) FROM camp_settings),
- 'summary',jsonb_build_object('missing',count(*)-count(f.person_id),'with',count(f.person_id),'total',count(*)),
+ 'summary',jsonb_build_object('missing',count(*)-count(f.person_id),'withResults',count(f.person_id),'total',count(*)),
  'items',coalesce(jsonb_agg(jsonb_build_object('participant',`+personRef+`,'results',f.results,'camperCode',p.code) ORDER BY p.full_name)
  FILTER(WHERE CASE $1::text WHEN 'missing' THEN f.person_id IS NULL WHEN 'with' THEN f.person_id IS NOT NULL ELSE true END),'[]'))
- FROM people_status p LEFT JOIN faculty_results f ON f.person_id=p.id WHERE p.kind='participant' AND NOT p.suspended AND ($2::text='' OR p.group_id::text=$2) AND concat_ws(' ',p.full_name,p.profile->>'nickname',p.group_name,p.code) ILIKE '%'||$3::text||'%'`, r.Query("has"), r.Query("groupId"), r.Query("q"))
+ FROM people_status p `+facultyJoin+` WHERE p.kind='participant' AND NOT p.suspended AND ($2::text='' OR p.group_id::text=$2) AND concat_ws(' ',p.full_name,p.profile->>'nickname',p.group_name,p.code) ILIKE '%'||$3::text||'%'`, r.Query("has"), r.Query("groupId"), r.Query("q"))
 }
 func editResult(r *request) (any, error) {
 	var result struct {

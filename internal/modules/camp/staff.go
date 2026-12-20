@@ -20,7 +20,11 @@ func staffHome(r *request) (any, error) {
 	return r.one(`SELECT jsonb_build_object('greetingName',coalesce(p.profile->>'nickname',u.display_name),
  'myGroup',CASE WHEN 'GROUP'=ANY(p.departments) AND g.id IS NOT NULL THEN jsonb_build_object('group',`+groupJSON+`,'rank',s.rank,'totalScore',s.total,'attentionCount',(SELECT count(*) FROM camp_people c WHERE c.group_id=g.id AND c.kind='participant' AND NOT c.suspended AND (c.profile->>'dietType' IN ('halal','vegetarian','jay') OR concat(c.profile->>'medicalConditions',c.profile->>'foodAllergies',c.profile->>'drugAllergies')<>'')),'memberCount',(SELECT count(*) FROM camp_people WHERE group_id=g.id AND kind='participant' AND NOT suspended)) END,
  'special',CASE WHEN 'ACTIVITY'=ANY(p.departments) THEN (SELECT jsonb_build_object('open',count(*) FILTER(WHERE closes_at>now()),'draft',count(*) FILTER(WHERE opened_at IS NULL),'groupsSubmitted',(SELECT count(distinct group_id) FROM submissions)) FROM special_activities WHERE deleted_at IS NULL) END,
- 'presenceSummary',(SELECT jsonb_build_object('participants',count(*) FILTER(WHERE kind='participant' AND presence='in_camp'),'staff',count(*) FILTER(WHERE kind='staff' AND presence='in_camp')) FROM people_status WHERE NOT suspended),
+ 'presenceSummary',(`+presenceSummary+`),
+ 'openActivities',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',a.id,'title',a.content->>'title','closesAt',a.closes_at,
+ 'submitted',EXISTS(SELECT FROM submissions b WHERE b.activity_id=a.id AND b.group_id=g.id AND b.status IN ('pending','approved'))) ORDER BY a.closes_at),'[]')
+ FROM special_activities a WHERE a.deleted_at IS NULL AND a.opened_at IS NOT NULL AND a.closes_at>now()
+ AND p.departments && ARRAY['GROUP','ACTIVITY']::text[] AND (SELECT (settings#>>'{features,specialActivities}')::boolean FROM camp_settings)),
  'nextActivity',(`+mainQuery+` WHERE a.starts_at>now() AND a.status='published' ORDER BY a.starts_at LIMIT 1))
  FROM users u LEFT JOIN camp_people p ON p.user_id=u.id LEFT JOIN groups g ON g.id=p.group_id LEFT JOIN camp_rank s ON s.id=g.id WHERE u.id=$1`, r.UserID)
 }

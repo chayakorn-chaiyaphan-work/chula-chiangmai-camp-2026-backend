@@ -4,13 +4,15 @@ import (
 	"bufio"
 	"github.com/gofiber/fiber/v3"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // Broadcast only invalidations. The normal authenticated queries apply visibility rules.
 type scoreEvents struct {
-	mu   sync.Mutex
-	next chan struct{}
+	mu               sync.Mutex
+	next             chan struct{}
+	settingsRevision atomic.Uint64
 }
 
 func (s *scoreEvents) listen() <-chan struct{} {
@@ -33,6 +35,7 @@ func (s *scoreEvents) stream(c fiber.Ctx) error {
 	c.Set("Content-Type", "text/event-stream")
 	c.Set("Cache-Control", "no-store")
 	c.Set("X-Accel-Buffering", "no")
+	revision := s.settingsRevision.Load()
 	changed := s.listen()
 	return c.SendStreamWriter(func(w *bufio.Writer) {
 		tick := time.NewTicker(12 * time.Second)
@@ -44,7 +47,12 @@ func (s *scoreEvents) stream(c fiber.Ctx) error {
 			select {
 			case <-changed:
 				changed = s.listen()
-				w.WriteString("data: refresh\n\n")
+				if latest := s.settingsRevision.Load(); latest != revision {
+					revision = latest
+					w.WriteString("data: settings\n\n")
+				} else {
+					w.WriteString("data: refresh\n\n")
+				}
 			case <-tick.C:
 				w.WriteString(": ping\n\n")
 			case <-end.C:

@@ -99,8 +99,12 @@ func (api *API) handle(fn action) fiber.Handler {
 			return apiError(err)
 		}
 		if c.Method() != "GET" {
+			if c.Route().Path == "/admin/settings" {
+				api.events.settingsRevision.Add(1)
+			}
 			switch c.Route().Path {
-			case "/admin/score-batches", "/admin/scores/:id/reverse", "/admin/groups/:id/score-adjustments", "/admin/submissions/:id/approve", "/admin/settings", "/admin/groups/:id", "/admin/groups":
+			case "/admin/faculty-results/:participantId", "/admin/faculty-reveal", "/admin/faculty-reveal/now", "/admin/imports/:id/commit",
+				"/admin/score-batches", "/admin/scores/:id/reverse", "/admin/groups/:id/score-adjustments", "/admin/submissions/:id/approve", "/admin/settings", "/admin/groups/:id", "/admin/groups":
 				api.events.notify()
 			}
 		}

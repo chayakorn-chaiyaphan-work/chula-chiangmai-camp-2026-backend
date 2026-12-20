@@ -2,14 +2,22 @@ package camp
 
 import "strings"
 
+const presenceSummary = `SELECT jsonb_build_object(
+ 'participantsInCamp',count(*) FILTER(WHERE kind='participant' AND presence='in_camp'),
+ 'participantsTotal',count(*) FILTER(WHERE kind='participant'),
+ 'staffInCamp',count(*) FILTER(WHERE kind='staff' AND presence='in_camp'),
+ 'staffTotal',count(*) FILTER(WHERE kind='staff'),
+ 'temporarilyOut',count(*) FILTER(WHERE presence='temporarily_out'))
+ FROM people_status WHERE NOT suspended AND purged_at IS NULL`
+
 func dashboard(r *request) (any, error) {
 	return r.one(`WITH current AS (SELECT id,camp_day FROM rounds` + currentRound + `),
  missing AS (SELECT p.* FROM camp_people p CROSS JOIN current d WHERE NOT p.suspended AND NOT EXISTS(SELECT FROM checkins c WHERE c.person=p.id AND c.round_id=d.id AND cancelled_at IS NULL))
  SELECT jsonb_build_object('campDay',(SELECT camp_day FROM current),
  'currentCheckinRound',(` + roundQuery + ` WHERE d.id=(SELECT id FROM current)),
  'missingStaff',(SELECT count(*) FROM missing WHERE kind='staff'),
- 'missingByGroup',(SELECT coalesce(jsonb_agg(jsonb_build_object('groupId',group_id,'count',n)),'[]') FROM (SELECT group_id,count(*) n FROM missing WHERE kind='participant' GROUP BY group_id) totals),
- 'presence',(SELECT jsonb_object_agg(kind,stats) FROM (SELECT kind,jsonb_build_object('total',count(*),'inCamp',count(*) FILTER(WHERE presence='in_camp')) stats FROM people_status WHERE NOT suspended GROUP BY kind) summaries),
+ 'missingByGroup',(SELECT coalesce(jsonb_agg(jsonb_build_object('group',jsonb_build_object('id',group_id,'name',coalesce(g.name,'ยังไม่มีกลุ่ม')),'count',n)),'[]') FROM (SELECT group_id,count(*) n FROM missing WHERE kind='participant' GROUP BY group_id) totals LEFT JOIN groups g ON g.id=totals.group_id),
+ 'presence',(` + presenceSummary + `),
  'currentActivity',(` + mainQuery + ` WHERE a.status='published' AND now()>=a.starts_at AND now()<a.ends_at ORDER BY starts_at LIMIT 1),
  'pendingSubmissions',count(*),'oldestPendingAt',min(created_at)) FROM submissions WHERE status='pending'`)
 }

@@ -62,7 +62,33 @@ func history(r *request) (any, error) {
 const roundQuery = `SELECT jsonb_build_object('id',d.id,'campDay',d.camp_day,'label',d.label,'startsAt',d.starts_at,
 'participants',(SELECT jsonb_build_object('checkedIn',count(ch.id),'total',count(*)) FROM camp_people p LEFT JOIN checkins ch ON ch.person=p.id AND ch.round_id=d.id AND ch.cancelled_at IS NULL WHERE NOT p.suspended AND p.kind='participant'),
 'staff',(SELECT jsonb_build_object('checkedIn',count(ch.id),'total',count(*)) FROM camp_people p LEFT JOIN checkins ch ON ch.person=p.id AND ch.round_id=d.id AND ch.cancelled_at IS NULL WHERE NOT p.suspended AND p.kind='staff')) FROM rounds d `
-const currentRound = " WHERE starts_at<=now() ORDER BY starts_at DESC,id LIMIT 1"
+
+// Only today's latest started round can be active. Closing it must not reopen an earlier round.
+const todayRounds = ` (starts_at AT TIME ZONE 'Asia/Bangkok')::date=(now() AT TIME ZONE 'Asia/Bangkok')::date`
+const currentRound = ` WHERE id=(SELECT id FROM rounds WHERE ` + todayRounds + `
+ AND starts_at<=now() ORDER BY starts_at DESC,id LIMIT 1)
+ AND id::text IS DISTINCT FROM (SELECT settings->>'lastClosedRound' FROM camp_settings)`
+
+// Serialize round transitions with each other while allowing concurrent check-ins.
+func activeRoundID(r *request, expected string) (string, error) {
+	var id string
+	err := r.tx.QueryRow(r.ctx, "SELECT id::text FROM rounds"+currentRound).Scan(&id)
+	if err == pgx.ErrNoRows || (err == nil && expected != "" && id != expected) {
+		return "", response.Conflict("ROUND_CHANGED", "round changed", nil)
+	}
+	return id, err
+}
+
+func closeRound(r *request) (any, error) {
+	if err := r.exec("SELECT 1 FROM camp_settings FOR UPDATE"); err != nil {
+		return nil, err
+	}
+	id, err := activeRoundID(r, r.id())
+	if err != nil {
+		return nil, err
+	}
+	return r.noContent(r.exec(`UPDATE camp_settings SET settings=jsonb_set(settings,'{lastClosedRound}',to_jsonb($1::text))`, id))
+}
 
 func rounds(r *request) (any, error) {
 	if r.Method() == "POST" {
@@ -73,6 +99,21 @@ func rounds(r *request) (any, error) {
 		}
 		if response.DecodeJSON(r, &b) != nil || b.CampDay < 1 || strings.TrimSpace(b.Label) == "" {
 			return nil, invalid("round")
+		}
+		if err := r.exec("SELECT 1 FROM camp_settings FOR UPDATE"); err != nil {
+			return nil, err
+		}
+		var active, limit bool
+		if err := r.tx.QueryRow(r.ctx, `SELECT EXISTS(SELECT FROM rounds`+currentRound+`),
+ (SELECT count(*) FROM rounds WHERE (starts_at AT TIME ZONE 'Asia/Bangkok')::date=(coalesce($1::timestamptz,now()) AT TIME ZONE 'Asia/Bangkok')::date)
+ >= coalesce((settings->>'checkinRoundsPerDay')::int,2) FROM camp_settings`, b.StartsAt).Scan(&active, &limit); err != nil {
+			return nil, err
+		}
+		if active {
+			return nil, response.Conflict("ROUND_ACTIVE", "close the current round first", nil)
+		}
+		if limit {
+			return nil, response.Conflict("ROUND_LIMIT", "daily round limit reached", nil)
 		}
 		var id string
 		if err := r.tx.QueryRow(r.ctx, "INSERT INTO rounds(camp_day,label,starts_at) VALUES($1,$2,coalesce($3,now())) RETURNING id::text", b.CampDay, b.Label, b.StartsAt).Scan(&id); err != nil {
@@ -105,11 +146,14 @@ func checkin(r *request) (any, error) {
 	if count != 1 {
 		return nil, invalid("subject")
 	}
-	if b.RoundID == "" {
-		if err := r.tx.QueryRow(r.ctx, "SELECT id::text FROM rounds"+currentRound).Scan(&b.RoundID); err != nil {
-			return nil, err
-		}
+	if err := r.exec("SELECT 1 FROM camp_settings FOR SHARE"); err != nil {
+		return nil, err
 	}
+	active, roundErr := activeRoundID(r, b.RoundID)
+	if roundErr != nil {
+		return nil, roundErr
+	}
+	b.RoundID = active
 	var person string
 	if err := r.tx.QueryRow(r.ctx, `SELECT id::text FROM camp_people WHERE NOT suspended AND (code=$1 OR (kind='participant' AND id::text=$2) OR (kind='staff' AND id::text=$3)) FOR UPDATE`, strings.ToUpper(b.Code), b.ParticipantID, b.StaffID).Scan(&person); err != nil {
 		return nil, err

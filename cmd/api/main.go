@@ -131,6 +131,7 @@ func main() {
 	if menuSync != nil {
 		go menuSync.Run(queueCtx, func(err error) { log.Warn().Err(err).Msg("LINE rich menu sync failed") })
 	}
+	go campAPI.RunRetention(queueCtx, func(err error) { log.Warn().Err(err).Msg("scheduled contact cleanup failed") })
 	go campAPI.RunPreviewCleanup(queueCtx, func(err error) {
 		log.Warn().Err(err).Msg("expired preview cleanup failed")
 	})

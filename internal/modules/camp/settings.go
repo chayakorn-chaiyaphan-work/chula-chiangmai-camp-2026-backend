@@ -11,7 +11,9 @@ func settings(r *request) (any, error) {
 		if response.DecodeJSON(r, &b) != nil || b.Confirm != "ปิดค่าย26" {
 			return nil, invalid("confirm")
 		}
-		if err := r.exec("UPDATE camp_settings SET closed_at=coalesce(closed_at,now())"); err != nil {
+		if err := r.exec(`UPDATE camp_settings SET closed_at=coalesce(closed_at,now()),
+ settings=CASE WHEN closed_at IS NULL THEN settings || jsonb_build_object('retentionDueAt',now()+make_interval(days=>(settings->>'personalDataRetentionDays')::int))
+ ELSE settings END`); err != nil {
 			return nil, err
 		}
 	}
@@ -32,7 +34,7 @@ func settings(r *request) (any, error) {
 				}
 			case "checkinRoundsPerDay", "personalDataRetentionDays":
 				n, ok := v.(float64)
-				if !ok || n != float64(int(n)) || n < 1 {
+				if !ok || n != float64(int(n)) || n < 1 || n > 36500 {
 					return nil, invalid(k)
 				}
 			case "scoresLocked", "scoreboardVisible":
@@ -57,7 +59,7 @@ func settings(r *request) (any, error) {
 			return nil, err
 		}
 	}
-	result, err := r.one(`SELECT settings||jsonb_build_object('closedAt',closed_at) FROM camp_settings`)
+	result, err := r.one(`SELECT (settings-'lastClosedRound')||jsonb_build_object('closedAt',closed_at) FROM camp_settings`)
 	if err == nil && text(result, "endsOn") != "" && text(result, "startsOn") > text(result, "endsOn") {
 		return nil, invalid("endsOn")
 	}

@@ -15,6 +15,34 @@ const groupFrom = " FROM groups g JOIN camp_rank s ON s.id=g.id "
 
 const groupOrder = `substring(g.name from '[0-9]+')::numeric NULLS LAST,g.name,g.code`
 
+func deleteGroup(r *request) (any, error) {
+	id := r.id()
+	// Lock before checking references so a concurrent assignment cannot be lost.
+	var code string
+	if err := r.tx.QueryRow(r.ctx, "SELECT code FROM groups WHERE id=$1 FOR UPDATE", id).Scan(&code); err != nil {
+		return nil, err
+	}
+	var used bool
+	err := r.tx.QueryRow(r.ctx, `SELECT
+		EXISTS(SELECT 1 FROM camp_people WHERE group_id=$1 AND kind='participant') OR
+		EXISTS(SELECT 1 FROM group_members WHERE group_id=$1) OR
+		EXISTS(SELECT 1 FROM score_events WHERE group_id=$1) OR
+		EXISTS(SELECT 1 FROM submissions WHERE group_id=$1) OR
+		EXISTS(SELECT 1 FROM activity_checkins WHERE group_id=$1) OR
+		EXISTS(SELECT 1 FROM announcements WHERE target_group_id=$1) OR
+		EXISTS(SELECT 1 FROM camp_posts WHERE content->>'audience'='groups' AND (content->'audienceGroupIds') ? ($1::uuid)::text)`, id).Scan(&used)
+	if err != nil {
+		return nil, err
+	}
+	if used {
+		return nil, response.Conflict("GROUP_IN_USE", "group has participants or history", nil)
+	}
+	if _, err := r.tx.Exec(r.ctx, "UPDATE camp_people SET group_id=NULL WHERE group_id=$1 AND kind='staff'", id); err != nil {
+		return nil, err
+	}
+	return object{"code": code}, r.exec("DELETE FROM groups WHERE id=$1", id)
+}
+
 func groups(r *request) (any, error) {
 	if r.Method() == "GET" {
 		if r.id() == "" {

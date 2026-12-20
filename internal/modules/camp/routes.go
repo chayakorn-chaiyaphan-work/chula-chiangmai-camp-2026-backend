@@ -24,6 +24,7 @@ func (api *API) Register(user, admin fiber.Router) {
 	admin.Post("/groups", api.handle(groups))
 	admin.Get("/groups/:id", api.handle(groups))
 	admin.Patch("/groups/:id", api.handle(groups))
+	admin.Delete("/groups/:id", api.handle(deleteGroup))
 	admin.Put("/groups/:id/mentor", api.handle(groups))
 	admin.Post("/participants/:id/move", api.handle(groups))
 	admin.Get("/users", api.handle(accounts))

@@ -113,7 +113,7 @@ func main() {
 	}
 	app.Post("/auth/line", trustedOrigin, authHandler.LineLogin)
 
-	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, queries))
+	authenticated := app.Group("", appmiddleware.Authenticate(tokenManager, appmiddleware.Sessions{DB: pool}))
 	authenticated.Use(trustedOrigin)
 	authenticated.Post("/auth/logout", authHandler.Logout)
 

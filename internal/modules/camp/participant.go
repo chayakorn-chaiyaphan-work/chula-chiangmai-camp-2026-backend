@@ -34,6 +34,6 @@ const audience = `(CASE a.content->>'audience' WHEN 'all' THEN true WHEN 'partic
  WHEN 'groups' THEN a.content->'audienceGroupIds' ? p.group_id::text WHEN 'departments' THEN a.content->'audienceDepartments' ?| p.departments ELSE false END)`
 
 func announcements(r *request) (any, error) {
-	return r.list("SELECT "+postFields+` FROM camp_posts a JOIN users author ON author.id=a.author LEFT JOIN camp_people p ON p.user_id=$1
+	return r.jsonList("SELECT "+postFields+` FROM camp_posts a JOIN users author ON author.id=a.author LEFT JOIN camp_people p ON p.user_id=$1
  WHERE a.published_at IS NOT NULL AND `+audience+` ORDER BY coalesce((a.content->>'pinned')::boolean,false) DESC,a.published_at DESC`, r.UserID)
 }

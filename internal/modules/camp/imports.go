@@ -309,54 +309,53 @@ func commitImport(r *request) (any, error) {
 			}
 		}
 	}
+	var batch pgx.Batch
 	for _, row := range rows {
-		if err := r.commitImportRow(kind, row, opts.GenerateCodes, reserved); err != nil {
+		switch {
+		case kind == "groups":
+			batch.Queue("INSERT INTO groups(code,name,color,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO NOTHING", row.Code, text(row.Profile, "name"), text(row.Profile, "color"), r.UserID)
+		case kind == "faculty_results":
+			batch.Queue(`INSERT INTO faculty_results(person_id,results)
+ SELECT id,$2::jsonb FROM camp_people WHERE id=$1 AND purged_at IS NULL AND xmin::text=$3 FOR UPDATE
+ ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile, row.Version)
+		case row.ID != "":
+			// Blank optional cells preserve existing values. Check the preview version atomically.
+			for key, value := range row.Profile {
+				if value == "" {
+					delete(row.Profile, key)
+				}
+			}
+			batch.Queue(`UPDATE camp_people SET profile=profile||$2::jsonb,departments=$3::text[],group_id=coalesce(nullif($4,'')::uuid,group_id)
+ WHERE id=$1 AND purged_at IS NULL AND xmin::text=$5`, row.ID, row.Profile, row.Departments, row.Group, row.Version)
+		default:
+			if row.Code == "" && opts.GenerateCodes {
+				code, err := r.newCode(kind == "staff", reserved)
+				if err != nil {
+					return nil, err
+				}
+				// The queued inserts aren't visible to the next allocation yet.
+				reserved = append(reserved, code)
+				row.Code = code
+			}
+			batch.Queue(`INSERT INTO camp_people(kind,code,profile,departments,group_id) VALUES($1,nullif($2,''),$3::jsonb,$4::text[],nullif($5,'')::uuid)`, strings.TrimSuffix(kind, "s"), row.Code, row.Profile, row.Departments, row.Group)
+		}
+	}
+	results := r.tx.SendBatch(r.ctx, &batch)
+	defer results.Close()
+	for range rows {
+		tag, err := results.Exec()
+		if err != nil {
 			return nil, err
 		}
+		if tag.RowsAffected() != 1 {
+			return nil, response.Conflict("STALE_IMPORT", "roster changed; preview again", nil)
+		}
+	}
+	if err := results.Close(); err != nil {
+		return nil, err
 	}
 	if err = r.exec("UPDATE camp_imports SET rows='[]' WHERE id=$1", r.id()); err != nil {
 		return nil, err
 	}
 	return object{"imported": len(rows)}, nil
-}
-
-func (r *request) commitImportRow(kind string, row importRow, generateCodes bool, reserved []string) error {
-	if kind == "groups" {
-		var created string
-		err := r.tx.QueryRow(r.ctx, "INSERT INTO groups(code,name,color,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO NOTHING RETURNING id::text", row.Code, text(row.Profile, "name"), text(row.Profile, "color"), r.UserID).Scan(&created)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return response.Conflict("STALE_IMPORT", "group exists; preview again", nil)
-		}
-		return err
-	}
-	if row.ID != "" {
-		var version string
-		err := r.tx.QueryRow(r.ctx, "SELECT xmin::text FROM camp_people WHERE id=$1 AND purged_at IS NULL FOR UPDATE", row.ID).Scan(&version)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && version != row.Version {
-			return response.Conflict("STALE_IMPORT", "roster changed; preview again", nil)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if kind == "faculty_results" {
-		return r.exec(`INSERT INTO faculty_results(person_id,results) VALUES($1,$2::jsonb) ON CONFLICT(person_id) DO UPDATE SET results=excluded.results`, row.ID, row.Profile)
-	}
-	if row.ID != "" {
-		// Blank optional cells preserve existing data. Explicit clearing belongs in profile edits.
-		for key, value := range row.Profile {
-			if value == "" {
-				delete(row.Profile, key)
-			}
-		}
-		return r.exec(`UPDATE camp_people SET profile=profile||$2::jsonb, departments=$3::text[], group_id=coalesce(nullif($4,'')::uuid,group_id) WHERE id=$1 AND purged_at IS NULL`, row.ID, row.Profile, row.Departments, row.Group)
-	}
-	if row.Code == "" && generateCodes {
-		code, err := r.newCode(kind == "staff", reserved)
-		if err != nil {
-			return err
-		}
-		row.Code = code
-	}
-	return r.exec(`INSERT INTO camp_people(kind,code,profile,departments,group_id) VALUES($1,nullif($2,''),$3::jsonb,$4::text[],nullif($5,'')::uuid)`, strings.TrimSuffix(kind, "s"), row.Code, row.Profile, row.Departments, row.Group)
 }

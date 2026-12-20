@@ -23,8 +23,9 @@ func Connect(ctx context.Context, databaseURL string, log zerolog.Logger) (*pgxp
 	}
 	cfg.MaxConns = 10
 	// Supabase transaction pooler does not support named prepared statements.
-	// Describe parameters for JSONB and arrays without caching named statements.
-	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	// Cache only type descriptions per connection, never statements or result data.
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
+	cfg.ConnConfig.DescriptionCacheCapacity = 64
 
 	var lastErr error
 	for attempt := 1; attempt <= connectAttempts; attempt++ {

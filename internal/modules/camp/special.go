@@ -13,7 +13,7 @@ func (r *request) department(codes ...string) error {
 	}
 	if r.Role == "staff" {
 		var ok bool
-		err := r.tx.QueryRow(r.ctx, `SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND departments && $2::text[] AND NOT suspended)`, r.UserID, codes).Scan(&ok)
+		err := r.db().QueryRow(r.ctx, `SELECT EXISTS(SELECT FROM camp_people WHERE user_id=$1 AND departments && $2::text[] AND NOT suspended)`, r.UserID, codes).Scan(&ok)
 		if err != nil {
 			return err
 		}
@@ -35,7 +35,8 @@ func special(r *request) (any, error) {
 		}
 	}
 	fields := specialFields
-	where := ` FROM special_activities a JOIN users u ON u.id=a.owner_id WHERE a.deleted_at IS NULL`
+	source := ` FROM special_activities a JOIN users u ON u.id=a.owner_id`
+	where := " WHERE a.deleted_at IS NULL"
 	if r.Role == "participant" {
 		where += ` AND a.opened_at IS NOT NULL AND (SELECT (settings#>>'{features,specialActivities}')::boolean FROM camp_settings)`
 		fields += `||jsonb_build_object('mySubmission',(SELECT ` + submissionFields + submissionFrom + ` WHERE b.activity_id=a.id AND b.group_id=(SELECT group_id FROM camp_people WHERE user_id=$1) ORDER BY b.created_at DESC LIMIT 1))`
@@ -45,13 +46,18 @@ func special(r *request) (any, error) {
 				SELECT FROM camp_people WHERE user_id=$1 AND kind='staff'
 				AND 'ACTIVITY'=ANY(departments) AND NOT suspended AND purged_at IS NULL))`
 		}
-		fields += `||jsonb_build_object('submittedGroups',(SELECT count(distinct group_id) FROM submissions WHERE activity_id=a.id),'totalGroups',(SELECT count(*) FROM groups))`
+		count := "(SELECT count(distinct group_id) FROM submissions WHERE activity_id=a.id)"
+		if r.id() == "" {
+			source += " LEFT JOIN (SELECT activity_id,count(distinct group_id) AS n FROM submissions GROUP BY activity_id) counts ON counts.activity_id=a.id"
+			count = "coalesce(counts.n,0)"
+		}
+		fields += `||jsonb_build_object('submittedGroups',` + count + `,'totalGroups',(SELECT count(*) FROM groups))`
 		where += " AND $1::uuid IS NOT NULL"
 	}
 	if r.id() != "" {
-		return r.one("SELECT "+fields+where+" AND a.id=$2", r.UserID, r.id())
+		return r.one("SELECT "+fields+source+where+" AND a.id=$2", r.UserID, r.id())
 	}
-	return r.list("SELECT "+fields+where+" AND ($2::text='' OR "+specialState+"=$2) AND ($3::text='' OR a.owner_id::text=$3) ORDER BY a.opened_at DESC,a.id", r.UserID, r.Query("status"), r.Query("createdBy"))
+	return r.jsonList("SELECT "+fields+source+where+" AND ($2::text='' OR "+specialState+"=$2) AND ($3::text='' OR a.owner_id::text=$3) ORDER BY a.opened_at DESC,a.id", r.UserID, r.Query("status"), r.Query("createdBy"))
 }
 
 type activityInput struct {

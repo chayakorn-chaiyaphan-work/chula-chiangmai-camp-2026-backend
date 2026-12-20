@@ -18,8 +18,29 @@ import (
 
 const principalKey = "authenticated_principal"
 
+// SessionUser contains only the fields needed to authorize this request.
+type SessionUser struct {
+	ID             uuid.UUID
+	Role           string
+	SessionVersion int32
+	IsActive       bool
+	models.CampAccess
+}
+
+type Sessions struct{ DB store.DBTX }
+
+func (s Sessions) GetSession(ctx context.Context, id uuid.UUID) (SessionUser, error) {
+	var u SessionUser
+	err := s.DB.QueryRow(ctx, `SELECT u.id,u.role,u.session_version,u.is_active,
+ coalesce(p.suspended,false),s.closed_at IS NOT NULL,p.id IS NOT NULL
+ FROM users u CROSS JOIN camp_settings s
+ LEFT JOIN camp_people p ON p.user_id=u.id AND p.purged_at IS NULL
+ WHERE u.id=$1`, id).Scan(&u.ID, &u.Role, &u.SessionVersion, &u.IsActive, &u.Suspended, &u.Closed, &u.Linked)
+	return u, err
+}
+
 type userReader interface {
-	GetUserByID(ctx context.Context, id uuid.UUID) (store.User, error)
+	GetSession(ctx context.Context, id uuid.UUID) (SessionUser, error)
 }
 
 type tokenParser interface {
@@ -36,7 +57,7 @@ func Authenticate(tokens tokenParser, users userReader) fiber.Handler {
 		if err != nil {
 			return response.Unauthorized("invalid or expired session")
 		}
-		user, err := users.GetUserByID(c.Context(), claims.UserID)
+		user, err := users.GetSession(c.Context(), claims.UserID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return response.Unauthorized("invalid or expired session")
 		}
@@ -57,7 +78,7 @@ func Authenticate(tokens tokenParser, users userReader) fiber.Handler {
 				return response.Unauthorized("sign in again to end the retired preview session")
 			}
 		}
-		c.Locals(principalKey, &models.Principal{ActorID: actorID, UserID: user.ID, Role: user.Role, SessionVersion: user.SessionVersion})
+		c.Locals(principalKey, &models.Principal{CampAccess: user.CampAccess, ActorID: actorID, UserID: user.ID, Role: user.Role, SessionVersion: user.SessionVersion})
 		return c.Next()
 	}
 }

@@ -11,7 +11,12 @@ const (
 	RoleAdmin       = "admin"
 )
 
+type CampAccess struct {
+	Suspended, Closed, Linked bool
+}
+
 type Principal struct {
+	CampAccess     `json:"-"`
 	ActorID        uuid.UUID
 	UserID         uuid.UUID
 	Role           string

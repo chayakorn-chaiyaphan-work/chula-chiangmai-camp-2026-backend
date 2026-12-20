@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
+
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/modules/auth"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
@@ -52,7 +52,8 @@ func setupWithLegacy(t *testing.T, upgrade bool, stores ...EvidenceStore) *fixtu
 	}
 	schema := "camp_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema + ",public"
-	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
+	cfg.ConnConfig.DescriptionCacheCapacity = 64
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +82,7 @@ func setupWithLegacy(t *testing.T, upgrade bool, stores ...EvidenceStore) *fixtu
 	f.exec("INSERT INTO users(id,line_user_id,role) VALUES($1,'test-admin','admin'),($2,'test-participant','participant')", f.admin, f.participant)
 	f.exec("INSERT INTO groups(id,code,name,created_by) VALUES($1,'G','Test',$2)", f.group, f.admin)
 	f.exec(`INSERT INTO camp_people(kind,code,profile,group_id) VALUES('participant','N010','{"nickname":"Tester","phone":"private"}',$1)`, f.group)
-	user := f.app.Group("", middleware.Authenticate(f.tokens, store.New(pool)))
+	user := f.app.Group("", middleware.Authenticate(f.tokens, middleware.Sessions{DB: pool}))
 	admin := user.Group("/admin", middleware.RequireAdmin)
 	api := API{Pool: pool, Tokens: f.tokens, Cookies: session.NewCookieManager(false)}
 	if len(stores) > 0 {

@@ -14,7 +14,6 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	store "github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/database/sqlc"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/middleware"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/session"
@@ -35,9 +34,11 @@ func (f *fakeHandlerService) Logout(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-type sessionUser struct{ user store.User }
+type sessionUser struct{ user middleware.SessionUser }
 
-func (u sessionUser) GetUserByID(context.Context, uuid.UUID) (store.User, error) { return u.user, nil }
+func (u sessionUser) GetSession(context.Context, uuid.UUID) (middleware.SessionUser, error) {
+	return u.user, nil
+}
 
 func TestLogoutContract(t *testing.T) {
 	service := &fakeHandlerService{}
@@ -49,7 +50,7 @@ func TestLogoutContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := fiber.New(fiber.Config{ErrorHandler: response.ErrorHandler})
-	app.Post("/auth/logout", middleware.Authenticate(tokens, sessionUser{store.User{ID: id, IsActive: true, SessionVersion: 1}}), handler.Logout)
+	app.Post("/auth/logout", middleware.Authenticate(tokens, sessionUser{middleware.SessionUser{ID: id, IsActive: true, SessionVersion: 1}}), handler.Logout)
 	req := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 	req.AddCookie(&http.Cookie{Name: session.CookieName, Value: token})
 	res, err := app.Test(req)

@@ -2,11 +2,8 @@ package camp
 
 import (
 	"github.com/chayakorn-chaiyaphan-work/chula-chiangmai-camp-2026-backend/internal/response"
-	"github.com/google/uuid"
+
 	"github.com/jackc/pgx/v5"
-	"io"
-	"net/http"
-	"slices"
 	"strings"
 )
 
@@ -26,74 +23,6 @@ func submissions(r *request) (any, error) {
 }
 func submission(r *request, id string) (object, error) {
 	return r.one("SELECT "+submissionFields+submissionFrom+" WHERE b.id=$1", id)
-}
-func submit(r *request) (any, error) {
-	if r.Role != "participant" {
-		return nil, response.Forbidden("participant required")
-	}
-	var state, group string
-	var activity activityInput
-	if err := r.tx.QueryRow(r.ctx, `SELECT `+specialState+`,a.content,p.group_id::text FROM special_activities a JOIN camp_people p ON p.user_id=$2 CROSS JOIN camp_settings cfg WHERE a.id=$1 AND p.group_id IS NOT NULL AND a.deleted_at IS NULL AND (cfg.settings#>>'{features,specialActivities}')::boolean FOR UPDATE OF a`, r.id(), r.UserID).Scan(&state, &activity, &group); err != nil {
-		return nil, err
-	}
-	if state == "draft" {
-		return nil, response.Conflict("ACTIVITY_NOT_OPEN", "not open", nil)
-	}
-	if state != "open" {
-		return nil, response.Conflict("ACTIVITY_CLOSED", "submission window closed", nil)
-	}
-	form, err := r.MultipartForm()
-	if err != nil {
-		return nil, invalid("multipart")
-	}
-	answer := strings.TrimSpace(r.FormValue("text"))
-	images := form.File["images"]
-	if (len(images) == 0 && slices.Contains(activity.Evidence, "IMAGE")) || len(images) > 4 || len([]rune(answer)) > 2000 || answer == "" && len(images) == 0 || answer != "" && !slices.Contains(activity.Evidence, "TEXT") || len(images) > 0 && !slices.Contains(activity.Evidence, "IMAGE") {
-		return nil, invalid("evidence")
-	}
-	var id string
-	err = r.tx.QueryRow(r.ctx, `INSERT INTO submissions(activity_id,group_id,author,answer) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id::text`, r.id(), group, r.UserID, answer).Scan(&id)
-	if err == pgx.ErrNoRows {
-		return nil, response.Conflict("ALREADY_SUBMITTED", "already submitted", nil)
-	}
-	if err != nil {
-		return nil, err
-	}
-	for _, header := range images {
-		if header.Size > 10<<20 {
-			return nil, invalid("images")
-		}
-		stream, err := header.Open()
-		if err != nil {
-			return nil, err
-		}
-		data, err := io.ReadAll(stream)
-		stream.Close()
-		if err != nil {
-			return nil, err
-		}
-		mime := http.DetectContentType(data)
-		if len(data) >= 12 && string(data[4:12]) == "ftypheic" {
-			mime = "image/heic"
-		}
-		if !slices.Contains([]string{"image/jpeg", "image/png", "image/webp", "image/heic"}, mime) {
-			return nil, invalid("images")
-		}
-		if r.store != nil {
-			key := "evidence/" + uuid.NewString()
-			r.uploaded = append(r.uploaded, key)
-			if err = r.store.Put(r.ctx, key, mime, data); err != nil {
-				return nil, err
-			}
-			err = r.exec("INSERT INTO evidence_images(submission_id,mime,object_key) VALUES($1,$2,$3)", id, mime, key)
-		} else {
-			err = r.exec("INSERT INTO evidence_images(submission_id,mime,content) VALUES($1,$2,$3)", id, mime, data)
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return r.created(submission(r, id))
 }
 func image(r *request) (any, error) {
 	var data []byte

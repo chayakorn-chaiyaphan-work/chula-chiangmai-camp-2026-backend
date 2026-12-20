@@ -24,12 +24,12 @@ type fakeTokenParser struct {
 
 type previewUsers struct{ admin, target uuid.UUID }
 
-func (u previewUsers) GetUserByID(_ context.Context, id uuid.UUID) (store.User, error) {
+func (u previewUsers) GetSession(_ context.Context, id uuid.UUID) (SessionUser, error) {
 	role := models.RoleStaff
 	if id == u.admin {
 		role = models.RoleAdmin
 	}
-	return store.User{ID: id, Role: role, IsActive: true, SessionVersion: 1}, nil
+	return SessionUser{ID: id, Role: role, IsActive: true, SessionVersion: 1}, nil
 }
 
 func (u previewUsers) ListStaffRolesByUserID(_ context.Context, id uuid.UUID) ([]store.ListStaffRolesByUserIDRow, error) {
@@ -91,11 +91,11 @@ func TestViewAsScope(t *testing.T) {
 func (f fakeTokenParser) Parse(string) (models.TokenClaims, error) { return f.claims, f.err }
 
 type fakeUserReader struct {
-	user store.User
+	user SessionUser
 	err  error
 }
 
-func (f fakeUserReader) GetUserByID(context.Context, uuid.UUID) (store.User, error) {
+func (f fakeUserReader) GetSession(context.Context, uuid.UUID) (SessionUser, error) {
 	return f.user, f.err
 }
 
@@ -104,7 +104,7 @@ func TestAuthenticateRejectsStaleSession(t *testing.T) {
 	app := fiber.New(fiber.Config{ErrorHandler: response.ErrorHandler})
 	app.Use(Authenticate(
 		fakeTokenParser{claims: models.TokenClaims{UserID: userID, SessionVersion: 1}},
-		fakeUserReader{user: store.User{ID: userID, Role: models.RoleParticipant, IsActive: true, SessionVersion: 2}},
+		fakeUserReader{user: SessionUser{ID: userID, Role: models.RoleParticipant, IsActive: true, SessionVersion: 2}},
 	))
 	app.Get("/protected", func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
 

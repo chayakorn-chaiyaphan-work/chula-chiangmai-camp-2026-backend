@@ -11,7 +11,7 @@ func schedule(r *request) (any, error) {
 	if r.Role == "participant" {
 		return nil, response.Forbidden("staff required")
 	}
-	return r.list(mainQuery+` WHERE ($1::boolean OR a.status='published') AND ($2::text='' OR coalesce(d.camp_day,1)::text=$2) ORDER BY a.starts_at`, strings.HasPrefix(r.Route().Path, "/admin/"), r.Query("day"))
+	return r.jsonList(mainQuery+` WHERE ($1::boolean OR a.status='published') AND ($2::text='' OR coalesce(d.camp_day,1)::text=$2) ORDER BY a.starts_at`, strings.HasPrefix(r.Route().Path, "/admin/"), r.Query("day"))
 }
 func staffHome(r *request) (any, error) {
 	if r.Role == "participant" {
@@ -46,7 +46,7 @@ func directory(r *request) (any, error) {
 		if err := r.department("GROUP"); err != nil {
 			return nil, err
 		}
-		if err := r.tx.QueryRow(r.ctx, "SELECT group_id::text FROM camp_people WHERE user_id=$1 AND group_id IS NOT NULL", r.UserID).Scan(&group); err != nil {
+		if err := r.db().QueryRow(r.ctx, "SELECT group_id::text FROM camp_people WHERE user_id=$1 AND group_id IS NOT NULL", r.UserID).Scan(&group); err != nil {
 			return nil, err
 		}
 		kind = "participant"

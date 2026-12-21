@@ -23,7 +23,7 @@
   "mentor": [
     {"label":"หน้าหลัก","icon":"house","path":"/staff"},
     {"label":"ตารางค่าย","icon":"calendar-days","path":"/staff/schedule"},
-    {"label":"น้องในกลุ่ม","icon":"users-round","path":"/staff/my-group"},
+    {"label":"คนในกลุ่ม","icon":"users-round","path":"/staff/my-group"},
     {"label":"รายชื่อทั้งค่าย","icon":"clipboard-list","path":"/staff/directory"},
     {"label":"แผนที่","icon":"map-pin","path":"/map"},
     {"label":"ข้อมูลของฉัน","icon":"user-round","path":"/staff/me"}

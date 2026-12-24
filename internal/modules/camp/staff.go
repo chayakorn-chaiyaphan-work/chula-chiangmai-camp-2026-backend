@@ -84,7 +84,7 @@ func personDetail(r *request) (any, error) {
 	if strings.Contains(r.Route().Path, "/staff/") {
 		kind = "staff"
 	}
-	data, err := r.one(`SELECT p.profile || jsonb_build_object('id',p.id,'pictureUrl',p.picture,'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END,'presence',`+presenceItem+`)
+	data, err := r.one(`SELECT p.profile || jsonb_build_object('id',p.id,'room',`+roomJSON+`,'pictureUrl',p.picture,'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END,'presence',`+presenceItem+`)
  ||CASE WHEN $3::boolean AND p.kind='participant' THEN jsonb_build_object('camperCode',p.code,'lineLinkedAt',p.linked_at,'linkedUserId',p.user_id) WHEN ($3 OR p.user_id=$4) AND p.kind='staff' THEN jsonb_build_object('staffCode',p.code) ELSE '{}'::jsonb END
  FROM people_status p LEFT JOIN groups g ON g.id=p.group_id WHERE p.id=$1 AND p.kind=$2 AND ($3 OR NOT p.suspended)`, r.id(), kind, r.Role == "admin", r.UserID)
 	if err == nil && r.ActorID == r.UserID {

@@ -7,11 +7,12 @@ import (
 	"strings"
 )
 
+const roomJSON = `(SELECT jsonb_build_object('dorm',b.dorm,'floor',b.room/100,'number',b.room) FROM room_beds b WHERE b.person_id=p.id AND b.kind=p.kind)`
 const groupJSON = `jsonb_build_object('id',g.id,'code',g.code,'name',g.name,'color',g.color)`
 
 func me(r *request) (any, error) {
 	return r.one(`SELECT jsonb_build_object('user',jsonb_build_object('id',u.id,'displayName',u.display_name,'pictureUrl',u.picture_url,'role',u.role),
- 'room',(SELECT jsonb_build_object('dorm',b.dorm,'floor',b.room/100,'number',b.room) FROM room_beds b WHERE b.person_id=p.id AND b.kind=p.kind),
+ 'room',`+roomJSON+`,
  'pendingStaffCode',req.code,'staffRequestRef',left(req.id::text,8),
  'linked',p.id IS NOT NULL OR u.role<>'participant','features',s.settings->'features','impersonating',CASE WHEN $2::uuid<>u.id THEN jsonb_build_object('userId',u.id,'displayName',u.display_name,'role',u.role) END,
  'participant',CASE WHEN p.kind='participant' THEN p.profile||jsonb_build_object('id',p.id,'info',p.profile,'camperCode',p.code,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END) END,

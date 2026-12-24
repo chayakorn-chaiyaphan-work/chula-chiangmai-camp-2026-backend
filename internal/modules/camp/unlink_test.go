@@ -13,16 +13,28 @@ func TestUnlinkFromParticipantDetail(t *testing.T) {
 	if err := f.pool.QueryRow(t.Context(), "SELECT id::text FROM camp_people WHERE code='N010'").Scan(&person); err != nil {
 		t.Fatal(err)
 	}
+	editor := func() string {
+		row := f.call(f.admin, "GET", "/admin/users?type=participant&filter=all", "", 200).([]any)[0].(object)
+		if row["id"] != person {
+			t.Fatal("participant list did not return roster ID")
+		}
+		return "/admin/participants/" + row["id"].(string)
+	}
 	detail := func() object {
-		return f.call(f.admin, "GET", "/admin/participants/"+person, "", 200).(object)
+		return f.call(f.admin, "GET", editor(), "", 200).(object)
 	}
 	link := func(user string) {
 		for _, step := range []string{"preview", "confirm"} {
 			f.call(user, "POST", "/link/"+step, `{"code":"N010"}`, 200)
 		}
 	}
+	editor()
 	link(f.participant)
+	f.call(f.admin, "PATCH", editor(), `{"nickname":"Updated"}`, 200)
 	p := detail()
+	if p["nickname"] != "Updated" {
+		t.Fatal("edit did not reach linked participant")
+	}
 	if p["id"] != person || p["linkedUserId"] != f.participant || p["lineLinkedAt"] == nil {
 		t.Fatal("missing account identifier")
 	}

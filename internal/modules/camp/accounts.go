@@ -147,7 +147,7 @@ func editPerson(r *request) (any, error) {
 func accounts(r *request) (any, error) {
 	if r.Method() == "GET" {
 		// Participant links open the roster editor. Staff links open account management.
-		return r.list(`SELECT jsonb_build_object('id',CASE WHEN p.kind='participant' THEN p.id ELSE coalesce(p.user_id,p.id) END,'name',p.full_name,'role',coalesce(u.role,cp.account_role,p.kind),'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END,'lineLinked',p.user_id IS NOT NULL,'lineDisplayName',u.display_name,'suspended',p.suspended)
+		return r.list(`SELECT jsonb_build_object('id',CASE WHEN p.kind='participant' THEN p.id ELSE coalesce(p.user_id,p.id) END,'name',p.full_name,'role',coalesce(u.role,cp.account_role,p.kind),'departments',p.departments,'group',CASE WHEN g.id IS NOT NULL THEN `+groupJSON+` END,'lineLinked',p.user_id IS NOT NULL,'pictureUrl',p.picture,'lineDisplayName',u.display_name,'suspended',p.suspended)
  FROM people_status p JOIN camp_people cp ON cp.id=p.id LEFT JOIN users u ON u.id=p.user_id LEFT JOIN groups g ON g.id=p.group_id `+strings.Replace(personFilter, "NOT p.suspended", "true", 1)+`AND CASE $5::text WHEN 'admin' THEN coalesce(u.role,cp.account_role)='admin' WHEN 'unlinked' THEN p.user_id IS NULL WHEN 'suspended' THEN p.suspended ELSE true END ORDER BY p.full_name`, r.Query("type", "all"), "", r.Query("department"), r.Query("q"), r.Query("filter"))
 	}
 	if strings.HasSuffix(r.Route().Path, "/unlink-line") {

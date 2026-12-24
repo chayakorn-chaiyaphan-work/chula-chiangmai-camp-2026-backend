@@ -13,8 +13,17 @@ func TestUnlinkFromParticipantDetail(t *testing.T) {
 	if err := f.pool.QueryRow(t.Context(), "SELECT id::text FROM camp_people WHERE code='N010'").Scan(&person); err != nil {
 		t.Fatal(err)
 	}
+	f.exec("UPDATE users SET picture_url='https://example.com/photo.jpg' WHERE id=$1", f.participant)
+	linkedPhoto := "https://example.com/photo.jpg"
 	editor := func() string {
 		row := f.call(f.admin, "GET", "/admin/users?type=participant&filter=all", "", 200).([]any)[0].(object)
+		want := ""
+		if row["lineLinked"] == true {
+			want = linkedPhoto
+		}
+		if row["pictureUrl"] != want {
+			t.Fatal("account photo does not follow LINE link")
+		}
 		if row["id"] != person {
 			t.Fatal("participant list did not return roster ID")
 		}
@@ -48,6 +57,7 @@ func TestUnlinkFromParticipantDetail(t *testing.T) {
 	second := uuid.NewString()
 	f.exec("INSERT INTO users(id,line_user_id,role) VALUES($1,'second-line','participant')", second)
 	link(second)
+	linkedPhoto = ""
 	f.call(f.admin, "POST", path, "", 404)
 	if detail()["linkedUserId"] != second {
 		t.Fatal("stale request affected the new account")

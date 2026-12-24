@@ -87,6 +87,7 @@ func (api *API) Register(user, admin fiber.Router) {
 	user.Get("/staff/special-activities", api.read(special))
 	user.Post("/staff/special-activities", api.handle(changeSpecial))
 	user.Patch("/staff/special-activities/:id", api.handle(changeSpecial))
+	user.Delete("/staff/special-activities/:id", api.handle(changeSpecial))
 	user.Post("/staff/special-activities/:id/open", api.handle(changeSpecial))
 	user.Post("/staff/special-activities/:id/close", api.handle(changeSpecial))
 	admin.Get("/special-activities", api.read(special))

@@ -175,7 +175,7 @@ func submit(r *request) (any, error) {
 		}
 	}
 	var id string
-	err = r.tx.QueryRow(r.ctx, `INSERT INTO submissions(activity_id,group_id,author,answer) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id::text`, r.id(), group, r.UserID, form.answer).Scan(&id)
+	err = r.tx.QueryRow(r.ctx, `INSERT INTO submissions(activity_id,group_id,author,answer,created_at) VALUES($1,$2,$3,$4,clock_timestamp()) ON CONFLICT DO NOTHING RETURNING id::text`, r.id(), group, r.UserID, form.answer).Scan(&id)
 	if err == pgx.ErrNoRows {
 		return nil, duplicateSubmission()
 	}

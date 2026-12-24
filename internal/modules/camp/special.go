@@ -24,6 +24,7 @@ func (r *request) department(codes ...string) error {
 	return response.Forbidden("department required")
 }
 
+const activityOwner = `EXISTS(SELECT FROM camp_people creator WHERE creator.user_id=a.owner_id AND 'ACTIVITY'=ANY(creator.departments))`
 const specialState = `CASE WHEN a.opened_at IS NULL THEN 'draft' WHEN a.closes_at<=clock_timestamp() THEN 'closed' ELSE 'open' END`
 const specialFields = `a.content||jsonb_build_object('id',a.id,'status',` + specialState + `,'openedAt',a.opened_at,'closesAt',a.closes_at,'createdBy',jsonb_build_object('id',a.owner_id,'name',u.display_name))`
 
@@ -45,6 +46,9 @@ func special(r *request) (any, error) {
 			where += ` AND (a.opened_at IS NOT NULL OR EXISTS(
 				SELECT FROM camp_people WHERE user_id=$1 AND kind='staff'
 				AND 'ACTIVITY'=ANY(departments) AND NOT suspended AND purged_at IS NULL))`
+		}
+		if manage && r.Role == "staff" {
+			fields += `||jsonb_build_object('canManage',a.owner_id=$1 OR ` + activityOwner + `)`
 		}
 		count := "(SELECT count(distinct group_id) FROM submissions WHERE activity_id=a.id)"
 		if r.id() == "" {
@@ -74,14 +78,14 @@ func changeSpecial(r *request) (any, error) {
 	}
 	id := r.id()
 	var input activityInput
-	var opened, active bool
+	var opened, active, team bool
 	var owner uuid.UUID
 	if id != "" {
-		err := r.tx.QueryRow(r.ctx, `SELECT owner_id,opened_at IS NOT NULL,coalesce(closes_at>now(),false),content FROM special_activities WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&owner, &opened, &active, &input)
+		err := r.tx.QueryRow(r.ctx, `SELECT owner_id,opened_at IS NOT NULL,coalesce(closes_at>now(),false),content,`+activityOwner+` FROM special_activities a WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&owner, &opened, &active, &input, &team)
 		if err != nil {
 			return nil, err
 		}
-		if r.Role != "admin" && owner != r.UserID {
+		if r.Role != "admin" && owner != r.UserID && !(team && (r.Method() == "PATCH" || r.Method() == "DELETE")) {
 			return nil, response.Forbidden("creator required")
 		}
 	}

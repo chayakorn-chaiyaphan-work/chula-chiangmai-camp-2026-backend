@@ -5,13 +5,19 @@ import (
 	"strings"
 )
 
-const mainQuery = `SELECT jsonb_build_object('id',a.id,'name',a.name,'campDay',coalesce(d.camp_day,1),'startsAt',a.starts_at,'endsAt',CASE WHEN d.open_end THEN NULL ELSE a.ends_at END,'targetEnd',d.target_end,'support',d.support,'location',a.location,'responsibleDepartments',coalesce(d.departments,'{}'),'staffNotes',coalesce(d.notes,a.description),'status',a.status) FROM activities a LEFT JOIN schedule_details d ON a.id=d.activity_id `
+const mainFields = `jsonb_build_object('id',a.id,'name',a.name,'campDay',coalesce(d.camp_day,1),'startsAt',a.starts_at,'endsAt',CASE WHEN d.open_end THEN NULL ELSE a.ends_at END,'targetEnd',d.target_end,'support',d.support,'location',a.location,'responsibleDepartments',coalesce(d.departments,'{}'),'staffNotes',coalesce(d.notes,a.description),'status',a.status)`
+const mainFrom = ` FROM activities a LEFT JOIN schedule_details d ON a.id=d.activity_id `
+const mainQuery = `SELECT ` + mainFields + mainFrom
 
 func schedule(r *request) (any, error) {
 	if r.Role == "participant" {
 		return nil, response.Forbidden("staff required")
 	}
-	return r.jsonList(mainQuery+` WHERE ($1::boolean OR a.status='published') AND ($2::text='' OR coalesce(d.camp_day,1)::text=$2) ORDER BY a.starts_at`, strings.HasPrefix(r.Route().Path, "/admin/"), r.Query("day"))
+	return r.jsonList(`SELECT `+mainFields+` || jsonb_build_object('departmentPlans', coalesce((
+ SELECT jsonb_object_agg(plan.key,plan.value)
+ FROM jsonb_each(d.department_plans) plan
+ WHERE plan.key IN (SELECT unnest(departments) FROM camp_people WHERE user_id=$3 AND kind='staff' AND NOT suspended)
+ ),'{}'::jsonb))`+mainFrom+` WHERE ($1::boolean OR a.status='published') AND ($2::text='' OR coalesce(d.camp_day,1)::text=$2) ORDER BY a.starts_at`, strings.HasPrefix(r.Route().Path, "/admin/"), r.Query("day"), r.UserID)
 }
 func staffHome(r *request) (any, error) {
 	if r.Role == "participant" {

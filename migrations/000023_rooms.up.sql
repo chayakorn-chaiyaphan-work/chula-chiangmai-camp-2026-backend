@@ -1,0 +1,53 @@
+CREATE TABLE room_beds (
+ dorm text NOT NULL,
+ room smallint NOT NULL CHECK(room BETWEEN 101 AND 408),
+ bed smallint NOT NULL CHECK(bed BETWEEN 1 AND 12),
+ kind text NOT NULL CHECK(kind IN ('participant','staff')),
+ person_id uuid UNIQUE REFERENCES camp_people(id) ON DELETE SET NULL,
+ PRIMARY KEY(dorm,room,bed)
+);
+ALTER TABLE room_beds ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON room_beds FROM PUBLIC;
+INSERT INTO room_beds(dorm,room,kind,bed)
+SELECT dorm,room,kind,generate_series(1,capacity) FROM (VALUES
+ ('ดาหลา',101,'staff',12),
+ ('ดาหลา',102,'staff',12),
+ ('ดาหลา',103,'staff',12),
+ ('ดาหลา',104,'staff',12),
+ ('ดาหลา',203,'staff',4),
+ ('ดาหลา',204,'staff',10),
+ ('ดาหลา',205,'staff',4),
+ ('ดาหลา',206,'staff',4),
+ ('ดาหลา',301,'participant',4),
+ ('ดาหลา',302,'participant',4),
+ ('ดาหลา',303,'participant',5),
+ ('ดาหลา',304,'participant',4),
+ ('ดาหลา',305,'participant',4),
+ ('ดาหลา',306,'participant',4),
+ ('ดาหลา',307,'participant',4),
+ ('ดาหลา',308,'participant',5),
+ ('ดาหลา',401,'participant',4),
+ ('ดาหลา',402,'participant',4),
+ ('ดาหลา',403,'participant',4),
+ ('ดาหลา',404,'participant',4),
+ ('ดาหลา',405,'participant',4),
+ ('ดาหลา',406,'participant',4),
+ ('ดาหลา',407,'participant',4),
+ ('ดาหลา',408,'participant',4),
+ ('ปทุมมา',201,'staff',6),
+ ('ปทุมมา',202,'staff',6),
+ ('ปทุมมา',203,'staff',6),
+ ('ปทุมมา',204,'staff',6),
+ ('ปทุมมา',205,'staff',6),
+ ('ปทุมมา',206,'staff',6),
+ ('ปทุมมา',207,'staff',6),
+ ('ปทุมมา',208,'staff',6),
+ ('ปทุมมา',301,'participant',6),
+ ('ปทุมมา',302,'participant',6),
+ ('ปทุมมา',303,'participant',7),
+ ('ปทุมมา',304,'participant',6),
+ ('ปทุมมา',305,'participant',6),
+ ('ปทุมมา',306,'staff',6),
+ ('ปทุมมา',307,'staff',6),
+ ('ปทุมมา',308,'staff',6)
+) plan(dorm,room,kind,capacity);

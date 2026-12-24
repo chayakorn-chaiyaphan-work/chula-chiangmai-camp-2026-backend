@@ -10,6 +10,7 @@ import (
 )
 
 var apDepartments = map[string]string{
+	"สถานที่": "VENUE",
 	"MC กลาง": "MC", "สวัสดิการ": "WELFARE", "พิธีการ": "CEREMONY", "อำนวยการ": "ORGANIZER",
 	"วิชาการ": "ACADEMIC", "พี่กลุ่ม": "GROUP", "ทะเบียน": "REGISTRATION", "กิจกรรม": "ACTIVITY", "สันทนาการ": "RECREATION", "แสงเสียง": "AV",
 }
@@ -117,6 +118,9 @@ func importMainAP(r *request) (any, error) {
 		return nil, err
 	}
 	defer stream.Close()
+	if strings.HasSuffix(strings.ToLower(f.Filename), ".json") {
+		return importDepartmentPlans(r, stream, r.Query("apply") == "true")
+	}
 	rows, err := readAP(stream)
 	if err != nil {
 		return nil, err

@@ -13,10 +13,17 @@ func myGroup(r *request) (any, error) {
 	}
 	return r.one(`SELECT jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',CASE WHEN (cfg.settings->>'scoreboardVisible')::boolean THEN s.rank END,
  'emergencyPhones',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN array_remove(ARRAY[nullif(cfg.settings->>'emergencyPhone',''),nullif(cfg.settings->>'emergencyPhone2','')],NULL) END,
- 'mentor',(SELECT jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id ORDER BY m.code,m.id LIMIT 1),
- 'mentors',coalesce((SELECT jsonb_agg(jsonb_build_object('userId',m.user_id,'nickname',m.profile->>'nickname','phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END) ORDER BY m.code,m.id) FROM camp_people m WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id),'[]'),
+ 'mentor',team.members->0,'mentors',coalesce(team.members,'[]'),
  'participantCount',(SELECT count(*) FROM camp_people p WHERE p.group_id=g.id AND p.kind='participant' AND NOT p.suspended), 'members',coalesce((SELECT jsonb_agg(`+friend+` ORDER BY p.id) `+peers+`),'[]'))
- FROM camp_people self JOIN groups g ON self.group_id=g.id JOIN camp_rank s ON s.id=g.id CROSS JOIN camp_settings cfg WHERE self.user_id=$1`, r.UserID)
+ FROM camp_people self JOIN groups g ON self.group_id=g.id JOIN camp_rank s ON s.id=g.id CROSS JOIN camp_settings cfg
+ CROSS JOIN LATERAL (
+   SELECT jsonb_agg(jsonb_build_object(
+     'userId',m.user_id,'pictureUrl',coalesce(mu.picture_url,''),'nickname',m.profile->>'nickname',
+     'phone',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN m.profile->>'phone' END
+   ) ORDER BY m.code,m.id) AS members
+   FROM camp_people m LEFT JOIN users mu ON mu.id=m.user_id
+   WHERE m.kind='staff' AND NOT m.suspended AND m.group_id=g.id
+ ) team WHERE self.user_id=$1`, r.UserID)
 }
 func member(r *request) (any, error) {
 	if r.Role == "staff" {

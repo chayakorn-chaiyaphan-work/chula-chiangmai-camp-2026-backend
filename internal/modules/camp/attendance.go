@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const personRef = `jsonb_build_object('id',p.id,'type',p.kind,'name',p.full_name,'nickname',p.profile->>'nickname','groupName',p.group_name,'department',p.departments[1])`
+const personRef = `jsonb_build_object('id',p.id,'type',p.kind,'name',p.full_name,'nickname',p.profile->>'nickname','groupName',p.group_name,'department',p.departments[1],'pictureUrl',p.picture)`
 const presenceItem = `jsonb_build_object('subject',` + personRef + `,'status',coalesce(p.presence,'not_arrived'),'note',p.note,'updatedAt',p.presence_time,'updatedByName',p.updated_by,'source',CASE WHEN p.checkin IS NOT NULL THEN 'checkin' WHEN p.presence_time IS NOT NULL THEN 'admin' END)`
 const personFilter = ` WHERE NOT p.suspended AND ($1::text='all' OR p.kind=$1) AND ($2::text='' OR p.group_id::text=$2) AND ($3::text='' OR $3=ANY(p.departments)) AND concat_ws(' ',p.full_name,p.profile->>'nickname',p.group_name,array_to_string(p.departments,' ')) ILIKE '%'||$4::text||'%' `
 

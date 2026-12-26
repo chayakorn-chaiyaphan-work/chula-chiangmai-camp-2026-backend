@@ -9,7 +9,7 @@ func TestSpeedBonus(t *testing.T) {
 	f := setup(t)
 	a := f.call(f.admin, "POST", "/staff/special-activities", `{"title":"Mission","points":150,"durationMinutes":30,"evidenceTypes":["TEXT"]}`, 201).(object)
 	var paths []string
-	for _, code := range []string{"ONE", "TWO", "THREE", "FOUR"} {
+	for _, code := range []string{"ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN"} {
 		id := uuid.NewString()
 		f.exec(`WITH g AS (INSERT INTO groups(code,name,created_by)VALUES($1,$1,$2) RETURNING id)
    INSERT INTO submissions(id,activity_id,group_id,author,answer) SELECT $3,$4,id,$2,'test' FROM g`, code, f.admin, id, a["id"])
@@ -21,15 +21,25 @@ func TestSpeedBonus(t *testing.T) {
 	retry := uuid.NewString()
 	f.exec(`INSERT INTO submissions(id,activity_id,group_id,author,answer) SELECT $1,activity_id,group_id,author,'new' FROM submissions WHERE activity_id=$2 AND retry`, retry, a["id"])
 	for i, path := range append(paths[1:], "/admin/submissions/"+retry) {
+		if i == 9 {
+			f.call(f.admin, "POST", "/admin/submissions/"+retry+"/approve", "", 409)
+		}
 		result := f.call(f.admin, "POST", path+"/approve", "", 200).(object)
-		bonus := []float64{15, 8, 5, 0}[i]
+		bonus := []float64{15, 15, 15, 12, 12, 12, 8, 8, 8, 8, 0}[i]
+		var rank any
+		if i < 10 {
+			rank = float64(i + 1)
+		}
+		if result["speedRank"] != rank {
+			t.Fatalf("position %d: %v", i+1, result)
+		}
 		if result["bonusPoints"] != bonus || result["awardedPoints"] != 150+bonus {
 			t.Fatalf("rank %d: %v", i+1, result)
 		}
 		f.call(f.admin, "POST", path+"/approve", "", 409)
 	}
 	var n, total int
-	if err := f.pool.QueryRow(t.Context(), "SELECT count(*),sum(points) FROM score_events").Scan(&n, &total); err != nil || n != 4 || total != 628 {
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*),sum(points) FROM score_events").Scan(&n, &total); err != nil || n != 11 || total != 1763 {
 		t.Fatalf("awards %d total %d error %v", n, total, err)
 	}
 	// A second mission starts its own ranking, even with the same group.

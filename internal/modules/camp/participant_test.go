@@ -50,3 +50,25 @@ func TestEmergencyAndDirectory(t *testing.T) {
 		t.Fatal("missing contact log")
 	}
 }
+
+func TestStaffEmergencyWithoutGroup(t *testing.T) {
+	f := setup(t)
+	f.call(f.participant, "GET", "/staff/emergency", "", 403)
+	f.exec("UPDATE users SET role='staff' WHERE id=$1", f.participant)
+	f.exec(`INSERT INTO camp_people(kind,code,user_id,profile,departments) VALUES
+ ('staff','P012',$1,'{}','{PRODUCTION}'),
+ ('staff','P076',NULL,'{"nickname":"A","phone":"0800000001"}','{NURSE}'),
+ ('staff','P078',NULL,'{"nickname":"C","phone":"0800000003"}','{NURSE}')`, f.participant)
+	f.call(f.admin, "PATCH", "/admin/settings", `{"emergencyPhone":"0100000001","emergencyPhone2":"0100000002","features":{"emergencyButton":true}}`, 200)
+	for _, id := range []string{f.participant, f.admin} {
+		data := f.call(id, "GET", "/staff/emergency", "", 200).(object)
+		if len(data) != 2 || len(data["emergencyPhones"].([]any)) != 2 || len(data["emergencyNurses"].([]any)) != 2 {
+			t.Fatal("unexpected emergency contacts")
+		}
+	}
+	f.call(f.admin, "PATCH", "/admin/settings", `{"features":{"emergencyButton":false}}`, 200)
+	data := f.call(f.participant, "GET", "/staff/emergency", "", 200).(object)
+	if data["emergencyPhones"] != nil || data["emergencyNurses"] != nil {
+		t.Fatal("disabled contacts exposed")
+	}
+}

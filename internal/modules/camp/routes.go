@@ -8,6 +8,7 @@ func (api *API) Register(user, admin fiber.Router) {
 	user.Get("/map/image", api.handle(mapImage))
 	admin.Post("/map", api.handle(uploadMap))
 	admin.Delete("/map", api.handle(removeMap))
+	user.Get("/staff/emergency", api.handle(staffEmergency))
 	user.Get("/staff/submissions", api.handle(submissions))
 	user.Get("/staff/submissions/:id", api.handle(submissions))
 	admin.Get("/link-requests", api.handle(staffRequests))

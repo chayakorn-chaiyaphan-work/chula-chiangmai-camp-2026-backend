@@ -13,6 +13,13 @@ func myGroup(r *request) (any, error) {
 	}
 	return r.one(`SELECT jsonb_build_object('group',`+groupJSON+`,'totalScore',s.total,'rank',CASE WHEN (cfg.settings->>'scoreboardVisible')::boolean THEN s.rank END,
  'emergencyPhones',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN array_remove(ARRAY[nullif(cfg.settings->>'emergencyPhone',''),nullif(cfg.settings->>'emergencyPhone2','')],NULL) END,
+ 'emergencyNurses',CASE WHEN (cfg.settings#>>'{features,emergencyButton}')::boolean THEN (
+   SELECT jsonb_agg(jsonb_build_object('name',n.profile->>'nickname','phone',n.profile->>'phone','label',contact.label) ORDER BY n.code)
+   FROM (VALUES ('P076','ชาย'),('P078','หญิง')) contact(code,label)
+   JOIN camp_people n ON n.code=contact.code
+   WHERE n.kind='staff' AND 'NURSE'=ANY(n.departments) AND NOT n.suspended AND n.purged_at IS NULL
+     AND n.profile->>'phone' ~ '^0[0-9]{9}$'
+ ) END,
  'mentor',team.members->0,'mentors',coalesce(team.members,'[]'),
  'participantCount',(SELECT count(*) FROM camp_people p WHERE p.group_id=g.id AND p.kind='participant' AND NOT p.suspended), 'members',coalesce((SELECT jsonb_agg(`+friend+` ORDER BY p.id) `+peers+`),'[]'))
  FROM camp_people self JOIN groups g ON self.group_id=g.id JOIN camp_rank s ON s.id=g.id CROSS JOIN camp_settings cfg

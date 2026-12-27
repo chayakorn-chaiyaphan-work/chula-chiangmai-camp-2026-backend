@@ -21,12 +21,22 @@ func TestEmergencyAndDirectory(t *testing.T) {
 	f.exec("UPDATE camp_people SET user_id=$1", f.participant)
 	f.exec("UPDATE users SET picture_url='https://example.com/avatar' WHERE id=$1", f.participant)
 	f.call(f.admin, "PATCH", "/admin/settings", `{"emergencyPhone":"0100000001","emergencyPhone2":"0100000002","features":{"emergencyButton":true}}`, 200)
-	numbers := f.call(f.participant, "GET", "/groups/me", "", 200).(object)["emergencyPhones"].([]any)
+	f.exec(`INSERT INTO camp_people(kind,code,profile,departments) VALUES
+	 ('staff','P076','{"nickname":"A","phone":"0800000001"}','{NURSE}'),
+	 ('staff','P077','{"nickname":"B","phone":"0800000002"}','{NURSE}'),
+	 ('staff','P078','{"nickname":"C","phone":"0800000003"}','{NURSE}')`)
+	group := f.call(f.participant, "GET", "/groups/me", "", 200).(object)
+	nurses := group["emergencyNurses"].([]any)
+	if len(nurses) != 2 || nurses[0].(object)["phone"] != "0800000001" || nurses[1].(object)["phone"] != "0800000003" {
+		t.Fatal("wrong emergency nurses")
+	}
+	numbers := group["emergencyPhones"].([]any)
 	if len(numbers) != 2 || numbers[1] != "0100000002" {
 		t.Fatal(numbers)
 	}
 	f.call(f.admin, "PATCH", "/admin/settings", `{"features":{"emergencyButton":false}}`, 200)
-	if f.call(f.participant, "GET", "/groups/me", "", 200).(object)["emergencyPhones"] != nil {
+	group = f.call(f.participant, "GET", "/groups/me", "", 200).(object)
+	if group["emergencyPhones"] != nil || group["emergencyNurses"] != nil {
 		t.Fatal("disabled numbers exposed")
 	}
 	var id string
